@@ -1,0 +1,52 @@
+# Template file for 'handy'
+pkgname=handy
+version=0.10.2
+revision=1
+archs="x86_64"
+build_style=cargo
+hostmakedepends="nodejs pkg-config cmake clang libclang shaderc git"
+makedepends="libwebkit2gtk41-devel gtk+3-devel gtk-layer-shell-devel
+ libayatana-appindicator-devel alsa-lib-devel pulseaudio-devel libevdev-devel
+ libX11-devel libXtst-devel libXrandr-devel libxkbcommon-devel
+ openssl-devel sqlite-devel openblas-devel libgomp-devel
+ Vulkan-Headers vulkan-loader-devel SPIRV-Headers SPIRV-Tools-devel glslang-devel"
+depends="libayatana-appindicator"
+short_desc="Offline speech-to-text application"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://github.com/cjpais/Handy"
+_commit=a822741f9c697b6f6a00c557e4817bf59ae70867
+wrksrc="Handy-${_commit}"
+distfiles="https://github.com/cjpais/Handy/archive/${_commit}.tar.gz>Handy-${version}.tar.gz"
+checksum=BOOTSTRAP_CHECKSUM
+nocross="Initial native x86_64 build; cross compilation not validated"
+make_check=no # Upstream tests need runtime resources and devices.
+
+post_patch() {
+    # The upstream Nix postinstall is not needed for a distribution build.
+    cp "$FILESDIR/package-lock.json" package-lock.json
+    # Disable self-update in package-managed installations.
+    vsed -i 's/utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible()/true/' src-tauri/src/settings.rs
+}
+
+do_build() {
+    npm ci --ignore-scripts --no-audit --no-fund
+    npm run build
+    cd src-tauri
+    export TRANSCRIBE_CMAKE_ARGS="-DGGML_NATIVE=OFF"
+    export CARGO_PROFILE_RELEASE_LTO=thin
+    cargo auditable build --release --locked --target "$RUST_TARGET" --features tauri/custom-protocol
+}
+
+do_install() {
+    vbin "src-tauri/target/$RUST_TARGET/release/handy"
+    vmkdir usr/lib/Handy
+    cp -a src-tauri/resources "$DESTDIR/usr/lib/Handy/"
+    cp -a src-tauri/transcribe-libs/. "$DESTDIR/usr/lib/Handy/"
+    vinstall "$FILESDIR/Handy.desktop" 644 usr/share/applications
+    for size in 32 64 128; do
+        vinstall "src-tauri/icons/${size}x${size}.png" 644 "usr/share/icons/hicolor/${size}x${size}/apps" handy.png
+    done
+    vinstall src-tauri/icons/128x128@2x.png 644 usr/share/icons/hicolor/256x256/apps handy.png
+    vlicense LICENSE
+}

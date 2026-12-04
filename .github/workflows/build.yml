@@ -1,0 +1,32 @@
+name: Build XBPS
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [handy]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build in official Void container
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          mkdir -p artifacts
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/overlay:ro" -v "$PWD/artifacts:/out" ghcr.io/void-linux/void-glibc-full /bin/sh /overlay/ci/build.sh "$PACKAGE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.package }}-x86_64
+          path: artifacts/
+          if-no-files-found: warn
