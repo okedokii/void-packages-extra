@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Handy
+Comment=Offline speech-to-text application
+Exec=handy
+Icon=handy
+Terminal=false
+Categories=Utility;Accessibility;
