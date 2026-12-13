@@ -1,0 +1,40 @@
+name: Merge upstream update
+
+on:
+  workflow_run:
+    workflows: [Check build]
+    types: [completed]
+    branches: [automation/update-upstream]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-upstream-update
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge verified upstream revision
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'automation/update-upstream'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify and merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+          VERIFIED_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash ci/merge-upstream.sh

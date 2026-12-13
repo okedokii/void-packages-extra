@@ -1,0 +1,161 @@
+name: Check build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Select packages
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       !contains(github.event.pull_request.title, '[ci skip]') &&
+       !contains(github.event.pull_request.body, '[ci skip]'))
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.select.outputs.packages }}
+      has_packages: ${{ steps.select.outputs.has_packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate infrastructure
+        run: |
+          for script in ci/*.sh; do bash -n "$script"; done
+          grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
+          python3 -m unittest discover -s ci/tests -v
+      - name: Read upstream revision
+        id: upstream
+        run: echo "revision=$(cat ci/void-packages-revision)" >> "$GITHUB_OUTPUT"
+      - name: Cache clean upstream tree
+        id: upstream-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/void-packages.tar.gz
+          key: void-packages-tree-v1-${{ steps.upstream.outputs.revision }}
+      - name: Fetch pinned upstream tree
+        if: steps.upstream-cache.outputs.cache-hit != 'true'
+        run: bash ci/fetch-upstream.sh
+      - name: Select source packages
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          bash ci/select-packages.sh "$base" > /tmp/selected-packages
+          cat /tmp/selected-packages
+          echo "packages=$(jq -Rsc 'split("\n") | map(select(length > 0))' /tmp/selected-packages)" >> "$GITHUB_OUTPUT"
+          if [ -s /tmp/selected-packages ]; then
+            echo "has_packages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_packages=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Share upstream tree with build jobs
+        if: steps.select.outputs.has_packages == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache/void-packages.tar.gz
+          compression-level: 0
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  xlint:
+    name: Lint templates
+    needs: plan
+    if: needs.plan.outputs.has_packages == 'true'
+    runs-on: ubuntu-latest
+    env:
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download shared upstream tree
+        uses: actions/download-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache
+      - name: Lint in official Void container
+        run: |
+          docker run --rm --platform linux/amd64 \
+            -v "$PWD:/overlay:ro" -w /overlay -e PACKAGES \
+            ghcr.io/void-linux/void-musl-full /bin/sh /overlay/ci/container.sh lint
+
+  build:
+    name: Build packages (${{ matrix.config.arch }})
+    needs: plan
+    if: needs.plan.outputs.has_packages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ARCH: ${{ matrix.config.arch }}
+      BOOTSTRAP: ${{ matrix.config.host }}
+      TEST: ${{ matrix.config.test }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { arch: x86_64,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 1 }
+          - { arch: i686,         host: i686,        libc: glibc, platform: linux/386,   test: 1 }
+          - { arch: aarch64,      host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
+          - { arch: armv7l,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
+          - { arch: x86_64-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 1 }
+          - { arch: armv6l-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
+          - { arch: aarch64-musl, host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download shared upstream tree
+        uses: actions/download-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache
+      - name: Build in official Void container
+        run: |
+          mkdir -p artifacts
+          docker run --rm --privileged --platform "${{ matrix.config.platform }}" \
+            -v /dev:/dev -v "$PWD:/overlay:ro" -v "$PWD/artifacts:/out" \
+            -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES \
+            ghcr.io/void-linux/void-${{ matrix.config.libc }}-full \
+            /bin/sh /overlay/ci/container.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.config.arch }}
+          path: artifacts/
+          if-no-files-found: error
+
+  verify:
+    name: Verify build
+    needs: [plan, xlint, build]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-latest
+    env:
+      PLAN_RESULT: ${{ needs.plan.result }}
+      HAS_PACKAGES: ${{ needs.plan.outputs.has_packages }}
+      LINT_RESULT: ${{ needs.xlint.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+    steps:
+      - name: Require all applicable jobs to succeed
+        run: bash -eu -c 'test "$PLAN_RESULT" = success; case "$HAS_PACKAGES" in true) test "$LINT_RESULT" = success; test "$BUILD_RESULT" = success ;; false) test "$LINT_RESULT" = skipped; test "$BUILD_RESULT" = skipped ;; *) exit 1 ;; esac'
