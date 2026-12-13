@@ -48,7 +48,7 @@ if [[ -z "$head" ]] ||
     git push --force-with-lease="refs/heads/$branch:$remote" origin "HEAD:refs/heads/$branch"
 fi
 
-body=$(printf 'Update the pinned upstream void-packages revision.\n\n- Previous: %s\n- Proposed: %s\n- Upstream comparison: https://github.com/void-linux/void-packages/compare/%s...%s\n\nAll overlay packages are selected for CI. Review and merge manually.' "$current" "$latest" "$current" "$latest")
+body=$(printf 'Update the pinned upstream void-packages revision.\n\n- Previous: %s\n- Proposed: %s\n- Upstream comparison: https://github.com/void-linux/void-packages/compare/%s...%s\n\nAll overlay packages are selected for CI. Automatically merged only after the verified build succeeds.' "$current" "$latest" "$current" "$latest")
 if [[ -z "$pr" ]]; then
     gh pr create --repo "$repo" --base main --head "$branch" \
         --title "ci: update pinned void-packages revision" --body "$body"

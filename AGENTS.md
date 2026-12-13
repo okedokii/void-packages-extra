@@ -14,8 +14,8 @@
 - Keep the workflow and shared scripts package-agnostic. No hardcoded package names, versions, package-specific checks or dependencies.
 - Use official Void containers, the pinned upstream tree, xbps-src and upstream common/travis scripts where compatible with an overlay. Use GitHub-hosted runners for public PRs, never personal runners.
 - Cache only the pristine pinned upstream tree, keyed by its commit SHA. Apply the overlay only after extraction; never cache modified trees or build outputs in this cache.
-- Check upstream master daily at 04:00 UTC; propose pin updates in a single reserved automation PR changing only ci/void-packages-revision. Build all overlay packages and require manual review and merge. Never automatically update package templates or publish packages.
+- Check upstream master daily at 04:00 UTC; propose pin updates in a single reserved automation PR changing only ci/void-packages-revision. Build all overlay packages and automatically merge only this reserved PR after successful CI of the exact head on current main, with only the pin changed. Never bypass repository rules, automatically update package templates or publish packages.
 - Keep CI and package changes in independent PRs and commits. Add each new package in its own PR, with a Void-style commit title.
 - Draft PRs and the [ci skip] marker defer CI; do not remove the marker or launch a build until authorized when the operator requests deferral.
 - Require green CI and appropriate runtime acceptance before publication. A successful build alone is not runtime acceptance.
-- Never commit credentials, signing keys or binary artifacts; do not publish or merge automatically. Increment revision for packaging changes after release.
+- Never commit credentials, signing keys or binary artifacts; do not publish automatically or automatically merge ordinary package/infrastructure PRs. Increment revision for packaging changes after release.

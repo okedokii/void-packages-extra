@@ -27,8 +27,12 @@ The Update upstream workflow checks upstream master daily at 04:00 UTC
 or updates a single PR from the reserved automation/update-upstream
 branch. Only ci/void-packages-revision is changed. The workflow explicitly
 dispatches Check build on that branch to test all overlay packages; the
-ordinary PR checks may separately require GitHub approval. Review the
-results and merge manually. No automatic merge or publishing.
+ordinary PR checks may separately require GitHub approval. Merge upstream
+update automatically merges the automation PR after the dispatched build
+succeeds, only if the verified SHA still matches the PR, its parent is
+current main, and its sole change is the revision file. Failed or stale
+builds are not merged. Normal package and CI PRs still require manual
+merge. No automatic publishing. Repository branch rules are respected.
 
 Enable Settings > Actions > General > Workflow permissions >
 Allow GitHub Actions to create and approve pull requests for the updater.
