@@ -20,7 +20,22 @@ lint/build jobs; overlay files, sources and build outputs are not cached.
 A new upstream revision creates a new cache. GitHub cache scope and eviction
 rules apply; a cache miss causes a fresh shallow fetch.
 
-No automatic publishing. An empty overlay or unsupported architecture
+## Upstream updates
+
+The Update upstream workflow checks upstream master daily at 04:00 UTC
+(or on manual dispatch from main). If the pinned SHA changes, it opens
+or updates a single PR from the reserved automation/update-upstream
+branch. Only ci/void-packages-revision is changed. The workflow explicitly
+dispatches Check build on that branch to test all overlay packages; the
+ordinary PR checks may separately require GitHub approval. Review the
+results and merge manually. No automatic merge or publishing.
+
+Enable Settings > Actions > General > Workflow permissions >
+Allow GitHub Actions to create and approve pull requests for the updater.
+It uses the built-in GITHUB_TOKEN with job-scoped write permissions;
+no personal access token or other secret is needed.
+
+An empty overlay or unsupported architecture
 does not require a package artifact.
 
 For local builds, check out the pinned void-packages revision, copy the
