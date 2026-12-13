@@ -1,0 +1,16 @@
+name: Verify release archive
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and hash release tag
+        run: |
+          curl --fail --location --retry 3 https://github.com/cjpais/Handy/archive/refs/tags/v0.10.3.tar.gz -o /tmp/release.tar.gz
+          sha256sum /tmp/release.tar.gz
+          tar -tzf /tmp/release.tar.gz > /tmp/entries
+          head -n 3 /tmp/entries
