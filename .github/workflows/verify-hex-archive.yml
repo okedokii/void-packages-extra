@@ -1,0 +1,16 @@
+name: Verify Hex release archive
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/verify-hex-archive.yml']
+permissions:
+  contents: read
+jobs:
+  checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and verify archive
+        run: |
+          curl --fail --location --retry 3 https://github.com/anomalyco/hex/archive/refs/tags/v3.8.1.tar.gz -o /tmp/release.tar.gz
+          sha256sum /tmp/release.tar.gz
+          printf '%s  %s\n' a718820e7d9a6a45ae75a8e2b50e07790c7c805f370ba15b5630de34501431b6 /tmp/release.tar.gz | sha256sum --check
