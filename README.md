@@ -1,1 +1,24 @@
 # void-packages-extra
+
+Experimental source-built XBPS packages for Void Linux. A small overlay, not a fork or a binary mirror of void-packages.
+
+## Build
+
+CI uses the official Void architecture matrix, containers and the upstream
+common/travis scripts from the revision pinned in ci/void-packages-revision.
+It selects packages whose templates or supporting files changed; changes
+to CI rebuild all overlay packages. Draft PRs and PRs containing
+`[ci skip]` in their title or body do not run the build or lint jobs.
+Remove the marker or mark a draft ready for review to enable CI.
+Manual workflow dispatch builds all packages on the selected ref.
+
+The workflow checks templates with xlint, delegates architecture restrictions
+and builds to xbps-src, and uploads unsigned XBPS files and SHA256SUMS.
+No automatic publishing. An empty overlay or unsupported architecture
+does not require a package artifact.
+
+For local builds, check out the pinned void-packages revision, copy the
+source-package directory and any subpackage symlinks into srcpkgs, run
+`./xbps-src binary-bootstrap`, then `./xbps-src pkg <package>`.
+
+See [AGENTS.md](AGENTS.md) for common packaging and contribution rules.

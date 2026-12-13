@@ -1,0 +1,147 @@
+name: Check build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Select packages
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       !contains(github.event.pull_request.title, '[ci skip]') &&
+       !contains(github.event.pull_request.body, '[ci skip]'))
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.select.outputs.packages }}
+      has_packages: ${{ steps.select.outputs.has_packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate infrastructure
+        run: |
+          for script in ci/*.sh; do bash -n "$script"; done
+          grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
+      - name: Select source packages
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          bash ci/select-packages.sh "$base" > /tmp/selected-packages
+          cat /tmp/selected-packages
+          echo "packages=$(jq -Rsc 'split("\n") | map(select(length > 0))' /tmp/selected-packages)" >> "$GITHUB_OUTPUT"
+          if [ -s /tmp/selected-packages ]; then
+            echo "has_packages=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_packages=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  xlint:
+    name: Lint templates
+    needs: plan
+    if: needs.plan.outputs.has_packages == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/void-linux/void-musl-full
+    env:
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+    steps:
+      - name: Prepare container
+        run: |
+          mkdir -p /etc/xbps.d
+          cp /usr/share/xbps.d/*-repository-*.conf /etc/xbps.d/
+          sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
+          xbps-install -Syu xbps && xbps-install -yu && xbps-install -y sudo bash grep curl git xtools jq
+          bash -c true
+          useradd -m -G xbuilder builder
+      - uses: classabbyamp/treeless-checkout-action@v1
+      - name: Prepare overlay
+        run: bash ci/prepare.sh
+      - name: Run lints
+        run: |
+          cd /build/void-packages
+          export LICENSE_LIST="$PWD/common/travis/license.lst"
+          status=0
+          while read -r pkg; do
+            sudo -Eu builder xlint "srcpkgs/$pkg/template" || status=1
+          done < /tmp/templates
+          exit "$status"
+
+  build:
+    name: Build packages
+    needs: plan
+    if: needs.plan.outputs.has_packages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: ghcr.io/void-linux/void-${{ matrix.config.libc }}-full
+      options: --platform ${{ matrix.config.platform }} --privileged
+      volumes:
+        - /dev:/dev
+    env:
+      ARCH: ${{ matrix.config.arch }}
+      BOOTSTRAP: ${{ matrix.config.host }}
+      TEST: ${{ matrix.config.test }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { arch: x86_64,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 1 }
+          - { arch: i686,         host: i686,        libc: glibc, platform: linux/386,   test: 1 }
+          - { arch: aarch64,      host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
+          - { arch: armv7l,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
+          - { arch: x86_64-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 1 }
+          - { arch: armv6l-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
+          - { arch: aarch64-musl, host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
+    steps:
+      - name: Prepare container
+        run: |
+          mkdir -p /etc/xbps.d
+          cp /usr/share/xbps.d/*-repository-*.conf /etc/xbps.d/
+          sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
+          xbps-install -Syu xbps && xbps-install -yu && xbps-install -y sudo bash grep curl git xtools jq
+          bash -c true
+          useradd -m -G xbuilder builder
+      - uses: classabbyamp/treeless-checkout-action@v1
+      - name: Prepare overlay and masterdir
+        run: |
+          bash ci/prepare.sh
+          cd /build/void-packages
+          sudo -Eu builder common/travis/set_mirror.sh
+          sudo -Eu builder common/travis/prepare.sh
+      - name: Build and check packages
+        run: |
+          cd /build/void-packages
+          sudo -Eu builder common/travis/build.sh "$BOOTSTRAP" "$ARCH" "$TEST"
+      - name: Show files
+        run: |
+          cd /build/void-packages
+          sudo -Eu builder common/travis/show_files.sh "$BOOTSTRAP" "$ARCH"
+      - name: Collect packages
+        run: bash ci/collect.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.config.arch }}
+          path: artifacts/
+          if-no-files-found: error
