@@ -2,7 +2,8 @@
 set -euo pipefail
 
 overlay=$PWD
-revision=$(cat "$overlay/ci/void-packages-revision")
+revision="${UPSTREAM_REVISION:?upstream revision required}"
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 mkdir -p /build
 chown builder:builder /build
 cd /build

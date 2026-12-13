@@ -15,7 +15,6 @@ CONFIGS = [
     dict(arch="armv6l-musl", host="x86_64-musl", libc="musl", platform="linux/amd64", test=0),
     dict(arch="aarch64-musl", host="x86_64-musl", libc="musl", platform="linux/amd64", test=0),
 ]
-RESERVED = "automation/update-upstream"
 
 
 def parse_list(value, allowed, label):
@@ -42,27 +41,22 @@ def pr_architectures(body):
     return match.group(1).strip()
 
 
-def select(event, payload, ref, packages_for_base):
+def select(event, payload, packages_for_base):
     arch_value = package_value = "all"
     base = ""
     if event == "pull_request":
         pr = payload["pull_request"]
         base = pr["base"]["sha"]
         arch_value = pr_architectures(pr.get("body"))
-        reserved = pr["head"]["ref"] == RESERVED
     elif event == "push":
         base = payload["before"]
-        reserved = False
     elif event == "workflow_dispatch":
         inputs = payload.get("inputs") or {}
         arch_value = inputs.get("architectures", "all").strip()
         package_value = inputs.get("packages", "all").strip()
-        reserved = ref == f"refs/heads/{RESERVED}"
     else:
         raise ValueError(f"Unsupported event: {event}")
     partial = arch_value != "all" or package_value != "all"
-    if reserved and partial:
-        raise ValueError("The upstream update branch requires a full build")
     names = parse_list(arch_value, [c["arch"] for c in CONFIGS], "architecture")
     packages = parse_list(package_value, packages_for_base(base), "package")
     return {
@@ -80,8 +74,7 @@ def packages_for_base(base):
 
 def main():
     payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    plan = select(os.environ["GITHUB_EVENT_NAME"], payload,
-                  os.environ["GITHUB_REF"], packages_for_base)
+    plan = select(os.environ["GITHUB_EVENT_NAME"], payload, packages_for_base)
     print(json.dumps(plan, indent=2))
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for key, value in plan.items():

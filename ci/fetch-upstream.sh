@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-revision=$(cat ci/void-packages-revision)
+revision="${UPSTREAM_REVISION:?upstream revision required}"
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 mkdir -p .cache
 archive="$PWD/.cache/void-packages.tar.gz"

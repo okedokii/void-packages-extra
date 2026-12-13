@@ -14,14 +14,14 @@ class PlanTests(unittest.TestCase):
     def packages(self, base):
         return ["alpha", "beta"] if not base else ["alpha"]
 
-    def pr(self, body="", branch="feature"):
+    def pr(self, body=""):
         return plan.select("pull_request", {"pull_request": {
-            "body": body, "base": {"sha": "base"}, "head": {"ref": branch},
-        }}, "refs/pull/1/merge", self.packages)
+            "body": body, "base": {"sha": "base"},
+        }}, self.packages)
 
-    def manual(self, inputs=None, branch="feature"):
+    def manual(self, inputs=None):
         return plan.select("workflow_dispatch", {"inputs": inputs},
-                           f"refs/heads/{branch}", self.packages)
+                           self.packages)
 
     def archs(self, result):
         return [config["arch"] for config in result["matrix"]["config"]]
@@ -77,22 +77,13 @@ class PlanTests(unittest.TestCase):
     def test_push_is_full(self):
         result = plan.select("push", {"before": "base", "inputs": {
             "architectures": "i686", "packages": "beta",
-        }}, "refs/heads/main", self.packages)
+        }}, self.packages)
         self.assertEqual(self.archs(result), ARCHS)
         self.assertEqual(result["packages"], ["alpha"])
         self.assertFalse(result["partial"])
 
-    def test_reserved_branch(self):
-        self.assertFalse(self.manual(branch=plan.RESERVED)["partial"])
-        for inputs in ({"architectures": "x86_64"}, {"packages": "alpha"}):
-            with self.assertRaises(ValueError):
-                self.manual(inputs, branch=plan.RESERVED)
-        with self.assertRaises(ValueError):
-            self.pr("[ci arch=x86_64]", branch=plan.RESERVED)
-
     def test_empty_overlay(self):
-        result = plan.select("workflow_dispatch", {}, "refs/heads/main",
-                             lambda base: [])
+        result = plan.select("workflow_dispatch", {}, lambda base: [])
         self.assertEqual(result["packages"], [])
         self.assertFalse(result["has_packages"])
         self.assertFalse(result["partial"])
