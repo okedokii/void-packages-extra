@@ -1,0 +1,38 @@
+name: Update package catalog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'srcpkgs/**'
+      - 'ci/update-readme.py'
+      - '.github/workflows/update-readme.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-package-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Generate package catalog
+        run: python3 ci/update-readme.py
+      - name: Commit catalog changes
+        run: |
+          if git diff --quiet -- README.md; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- README.md
+          git commit -m "docs: update package catalog"
+          git push origin HEAD:main

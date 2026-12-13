@@ -24,6 +24,7 @@
 - Package-specific build logic belongs in the template, files or patches, not CI. If needed, put package-specific maintenance instructions in srcpkgs/<package>/AGENTS.md; omit these local instructions when submitting upstream. Do not create redundant local rule files.
 
 ## CI and workflow
+- Keep README.md limited to a short repository description and an alphabetically sorted package catalog (Package, Description, Version, Homepage). Generate the catalog from source package templates on main using ci/update-readme.py without executing templates; the catalog workflow may commit only README.md. Do not list unmerged packages or add build documentation to README.md.
 - Keep the workflow and shared scripts package-agnostic. No hardcoded package names, versions, package-specific checks or dependencies.
 - Use official Void containers, the upstream tree resolved from master at the start of each build run, xbps-src and upstream common/travis scripts where compatible with an overlay. Use GitHub-hosted runners for public PRs, never personal runners.
 - Keep GitHub Actions and artifact transfers on the Ubuntu runner; run Void build and lint commands inside official containers. Explicitly honor declared template restrictions; fail on every unexpected build error or missing expected XBPS package. Test CI logic without requiring a real package build.
