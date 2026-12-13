@@ -66,8 +66,8 @@ if (( ! ${#selected[@]} )); then
 fi
 printf '%s\n' "${selected[@]}" > "$templates"
 
-# Same sort and strict build flags as common/travis/build.sh, but enforce
-# every exit status and verify the resulting local package files.
+# Build selected overlay packages in dependency order using standard
+# xbps-src dependency resolution.
 ordered=$(./xbps-src "${args[@]}" sort-dependencies "${selected[@]}")
 diff -u <(printf '%s\n' "${selected[@]}" | sort) \
     <(printf '%s\n' "$ordered" | sort)

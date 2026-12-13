@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -6,7 +5,6 @@ import tempfile
 import unittest
 
 CI = Path(__file__).resolve().parents[1]
-PIN = "ci/void-packages-revision"
 
 
 class Workspace(unittest.TestCase):
@@ -81,9 +79,9 @@ class SelectionTests(Workspace):
         self.commit()
         self.assertEqual(self.select(base), ["alpha"])
 
-    def test_pin_change_selects_all(self):
+    def test_ci_change_selects_all(self):
         base = self.packages()
-        self.write(PIN, "b" * 40 + "\n")
+        self.write("ci/build-packages.sh", "updated")
         self.commit()
         self.assertEqual(self.select(base), ["alpha", "beta"])
 
@@ -111,6 +109,7 @@ elif "sort-dependencies" in args:
     if not os.getenv("SORT_OMIT"):
         print("\\n".join(args[args.index("sort-dependencies") + 1:]))
 elif "pkg" in args:
+    assert "-1" not in args, "standard dependency resolution must remain enabled"
     pathlib.Path("called").touch()
     if os.getenv("BUILD_FAIL"): sys.exit(int(os.environ["BUILD_FAIL"]))
     if not os.getenv("MISSING"):
@@ -183,89 +182,40 @@ else:
         self.assertNotEqual(self.build(SHOW_FAIL="1").returncode, 0)
 
 
-class MergeTests(Workspace):
+
+class UpstreamTests(Workspace):
     def setUp(self):
         super().setUp()
         self.init_repo()
-        self.write(PIN, "a" * 40 + "\n")
-        self.base = self.commit()
-        self.git("init", "--bare", "remote.git")
-        # Keep the mock remote and tool outside the committed tree.
-        self.git("remote", "add", "origin", str(self.root / "remote.git"))
-        self.git("push", "origin", "main")
-        self.git("switch", "-c", "automation/update-upstream")
-        self.write(PIN, "b" * 40 + "\n")
-        self.git("add", PIN)
-        self.git("commit", "-m", "pin update")
-        self.sha = self.git("rev-parse", "HEAD")
-        self.git("push", "origin", "automation/update-upstream")
-        self.git("switch", "main")
-        self.write("bin/gh", """#!/usr/bin/env python3
-import json, os, pathlib, sys
-args = sys.argv[1:]
-sha = os.environ["VERIFIED_SHA"]
-repo = os.environ["GITHUB_REPOSITORY"]
-if args[0] == "api":
-    if any("/jobs?" in arg for arg in args):
-        print(json.dumps([{"jobs": [{"name": "Verify build",
-            "conclusion": os.getenv("VERIFY", "success")}]}]))
-    else:
-        print(json.dumps({"conclusion": os.getenv("CONCLUSION", "success"),
-          "event": "workflow_dispatch", "path": ".github/workflows/build.yml",
-          "head_repository": {"full_name": repo},
-          "head_branch": "automation/update-upstream", "head_sha": sha}))
-elif args[:2] == ["pr", "list"]:
-    print(json.dumps({"number": 7, "headRefOid": os.getenv("PR_SHA", sha)}))
-elif args[:2] == ["pr", "merge"]:
-    assert args[args.index("--match-head-commit") + 1] == sha
-    pathlib.Path("merged").touch()
-else:
-    sys.exit(9)
-""", executable=True)
-        self.env.update(GITHUB_REPOSITORY="test/repo", VERIFIED_SHA=self.sha,
-                        VERIFIED_RUN_ID="123",
-                        PATH=str(self.root / "bin") + os.pathsep + self.env["PATH"])
+        self.write("README.md", "first")
+        self.first = self.commit()
+        self.git("branch", "-m", "master")
+        self.write("README.md", "second")
+        self.latest = self.commit()
+        # Redirect only the official upstream URL to a local fixture.
+        self.env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=
+                        f"url.file://{self.root}/.insteadOf",
+                        GIT_CONFIG_VALUE_0="https://github.com/void-linux/void-packages.git")
 
-    def merge(self, **env):
-        self.env.update(env)
-        result = self.run_cmd("bash", str(CI / "merge-upstream.sh"), check=False)
-        return result
+    def test_resolve_master(self):
+        result = self.run_cmd("bash", str(CI / "resolve-upstream.sh"))
+        self.assertEqual(result.stdout.strip(), self.latest)
 
-    def test_merge_verified_pin(self):
-        result = self.merge()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.root / "merged").exists())
+    def test_fetch_exact_revision(self):
+        self.env["UPSTREAM_REVISION"] = self.first
+        self.run_cmd("bash", str(CI / "fetch-upstream.sh"))
+        self.run_cmd("tar", "-xzf", ".cache/void-packages.tar.gz")
+        checkout = self.root / "void-packages"
+        self.assertEqual(self.git("-C", str(checkout), "rev-parse", "HEAD"), self.first)
+        self.assertEqual((checkout / "README.md").read_text(), "first")
+        self.assertEqual(self.git("-C", str(checkout), "status", "--porcelain"), "")
 
-    def test_failed_build(self):
-        self.assertNotEqual(self.merge(CONCLUSION="failure").returncode, 0)
-        self.assertFalse((self.root / "merged").exists())
-
-    def test_skipped_verify(self):
-        self.assertNotEqual(self.merge(VERIFY="skipped").returncode, 0)
-        self.assertFalse((self.root / "merged").exists())
-
-    def test_changed_pr(self):
-        self.merge(PR_SHA="c" * 40)
-        self.assertFalse((self.root / "merged").exists())
-
-    def test_main_advanced(self):
-        self.write("README.md", "main changed")
-        self.git("add", "README.md")
-        self.git("commit", "-m", "main changed")
-        self.git("push", "origin", "main")
-        self.merge()
-        self.assertFalse((self.root / "merged").exists())
-
-    def test_other_file_changed(self):
-        self.git("switch", "automation/update-upstream")
-        self.write("README.md", "not a pin")
-        self.git("add", "README.md")
-        self.git("commit", "--amend", "--no-edit")
-        self.git("push", "--force", "origin", "automation/update-upstream")
-        self.env["VERIFIED_SHA"] = self.git("rev-parse", "HEAD")
-        self.git("switch", "main")
-        self.assertNotEqual(self.merge().returncode, 0)
-        self.assertFalse((self.root / "merged").exists())
+    def test_fetch_invalid_revision(self):
+        for revision in ("", "master", "a" * 39):
+            with self.subTest(revision=revision):
+                self.env["UPSTREAM_REVISION"] = revision
+                result = self.run_cmd("bash", str(CI / "fetch-upstream.sh"), check=False)
+                self.assertNotEqual(result.returncode, 0)
 
 
 if __name__ == "__main__":

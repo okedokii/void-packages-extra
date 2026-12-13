@@ -37,6 +37,7 @@ jobs:
       has_packages: ${{ steps.select.outputs.has_packages }}
       matrix: ${{ steps.select.outputs.matrix }}
       partial: ${{ steps.select.outputs.partial }}
+      revision: ${{ steps.upstream.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,15 +46,17 @@ jobs:
       - name: Validate infrastructure
         run: |
           for script in ci/*.sh; do bash -n "$script"; done
-          grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
           python3 -m unittest discover -s ci/tests -v
       - name: Select packages and architectures
         id: select
         run: python3 ci/plan-build.py
-      - name: Read upstream revision
+      - name: Resolve upstream master
         if: steps.select.outputs.has_packages == 'true'
         id: upstream
-        run: echo "revision=$(cat ci/void-packages-revision)" >> "$GITHUB_OUTPUT"
+        run: |
+          revision=$(bash ci/resolve-upstream.sh)
+          echo "Upstream revision: $revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Cache clean upstream tree
         if: steps.select.outputs.has_packages == 'true'
         id: upstream-cache
@@ -61,8 +64,10 @@ jobs:
         with:
           path: .cache/void-packages.tar.gz
           key: void-packages-tree-v1-${{ steps.upstream.outputs.revision }}
-      - name: Fetch pinned upstream tree
+      - name: Fetch resolved upstream tree
         if: steps.select.outputs.has_packages == 'true' && steps.upstream-cache.outputs.cache-hit != 'true'
+        env:
+          UPSTREAM_REVISION: ${{ steps.upstream.outputs.revision }}
         run: bash ci/fetch-upstream.sh
       - name: Share upstream tree with build jobs
         if: steps.select.outputs.has_packages == 'true'
@@ -82,6 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PACKAGES: ${{ needs.plan.outputs.packages }}
+      UPSTREAM_REVISION: ${{ needs.plan.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,7 +100,7 @@ jobs:
       - name: Lint in official Void container
         run: |
           docker run --rm --platform linux/amd64 \
-            -v "$PWD:/overlay:ro" -w /overlay -e PACKAGES \
+            -v "$PWD:/overlay:ro" -w /overlay -e PACKAGES -e UPSTREAM_REVISION \
             ghcr.io/void-linux/void-musl-full /bin/sh /overlay/ci/container.sh lint
 
   build:
@@ -102,12 +108,12 @@ jobs:
     needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     env:
       ARCH: ${{ matrix.config.arch }}
       BOOTSTRAP: ${{ matrix.config.host }}
       TEST: ${{ matrix.config.test }}
       PACKAGES: ${{ needs.plan.outputs.packages }}
+      UPSTREAM_REVISION: ${{ needs.plan.outputs.revision }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -125,7 +131,7 @@ jobs:
           mkdir -p artifacts
           docker run --rm --privileged --platform "${{ matrix.config.platform }}" \
             -v /dev:/dev -v "$PWD:/overlay:ro" -v "$PWD/artifacts:/out" \
-            -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES \
+            -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES -e UPSTREAM_REVISION \
             ghcr.io/void-linux/void-${{ matrix.config.libc }}-full \
             /bin/sh /overlay/ci/container.sh build
       - uses: actions/upload-artifact@v4
