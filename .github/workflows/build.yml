@@ -35,6 +35,7 @@ jobs:
         run: |
           for script in ci/*.sh; do bash -n "$script"; done
           grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
+          python3 -m unittest discover -s ci/tests -v
       - name: Read upstream revision
         id: upstream
         run: echo "revision=$(cat ci/void-packages-revision)" >> "$GITHUB_OUTPUT"
@@ -83,48 +84,29 @@ jobs:
     needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/void-linux/void-musl-full
     env:
       PACKAGES: ${{ needs.plan.outputs.packages }}
     steps:
-      - name: Prepare container
-        run: |
-          mkdir -p /etc/xbps.d
-          cp /usr/share/xbps.d/*-repository-*.conf /etc/xbps.d/
-          sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
-          xbps-install -Syu xbps && xbps-install -yu && xbps-install -y sudo bash grep curl git xtools jq
-          bash -c true
-          useradd -m -G xbuilder builder
-      - uses: classabbyamp/treeless-checkout-action@v1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download shared upstream tree
         uses: actions/download-artifact@v4
         with:
           name: void-packages-upstream
           path: .cache
-      - name: Prepare overlay
-        run: bash ci/prepare.sh
-      - name: Run lints
+      - name: Lint in official Void container
         run: |
-          cd /build/void-packages
-          export LICENSE_LIST="$PWD/common/travis/license.lst"
-          status=0
-          while read -r pkg; do
-            sudo -Eu builder xlint "srcpkgs/$pkg/template" || status=1
-          done < /tmp/templates
-          exit "$status"
+          docker run --rm --platform linux/amd64 \
+            -v "$PWD:/overlay:ro" -w /overlay -e PACKAGES \
+            ghcr.io/void-linux/void-musl-full /bin/sh /overlay/ci/container.sh lint
 
   build:
-    name: Build packages
+    name: Build packages (${{ matrix.config.arch }})
     needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    container:
-      image: ghcr.io/void-linux/void-${{ matrix.config.libc }}-full
-      options: --platform ${{ matrix.config.platform }} --privileged
-      volumes:
-        - /dev:/dev
     env:
       ARCH: ${{ matrix.config.arch }}
       BOOTSTRAP: ${{ matrix.config.host }}
@@ -142,38 +124,38 @@ jobs:
           - { arch: armv6l-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
           - { arch: aarch64-musl, host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
     steps:
-      - name: Prepare container
-        run: |
-          mkdir -p /etc/xbps.d
-          cp /usr/share/xbps.d/*-repository-*.conf /etc/xbps.d/
-          sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
-          xbps-install -Syu xbps && xbps-install -yu && xbps-install -y sudo bash grep curl git xtools jq
-          bash -c true
-          useradd -m -G xbuilder builder
-      - uses: classabbyamp/treeless-checkout-action@v1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download shared upstream tree
         uses: actions/download-artifact@v4
         with:
           name: void-packages-upstream
           path: .cache
-      - name: Prepare overlay and masterdir
+      - name: Build in official Void container
         run: |
-          bash ci/prepare.sh
-          cd /build/void-packages
-          sudo -Eu builder common/travis/set_mirror.sh
-          sudo -Eu builder common/travis/prepare.sh
-      - name: Build and check packages
-        run: |
-          cd /build/void-packages
-          sudo -Eu builder common/travis/build.sh "$BOOTSTRAP" "$ARCH" "$TEST"
-      - name: Show files
-        run: |
-          cd /build/void-packages
-          sudo -Eu builder common/travis/show_files.sh "$BOOTSTRAP" "$ARCH"
-      - name: Collect packages
-        run: bash ci/collect.sh
+          mkdir -p artifacts
+          docker run --rm --privileged --platform "${{ matrix.config.platform }}" \
+            -v /dev:/dev -v "$PWD:/overlay:ro" -v "$PWD/artifacts:/out" \
+            -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES \
+            ghcr.io/void-linux/void-${{ matrix.config.libc }}-full \
+            /bin/sh /overlay/ci/container.sh build
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.config.arch }}
           path: artifacts/
           if-no-files-found: error
+
+  verify:
+    name: Verify build
+    needs: [plan, xlint, build]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-latest
+    env:
+      PLAN_RESULT: ${{ needs.plan.result }}
+      HAS_PACKAGES: ${{ needs.plan.outputs.has_packages }}
+      LINT_RESULT: ${{ needs.xlint.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+    steps:
+      - name: Require all applicable jobs to succeed
+        run: bash -eu -c 'test "$PLAN_RESULT" = success; case "$HAS_PACKAGES" in true) test "$LINT_RESULT" = success; test "$BUILD_RESULT" = success ;; false) test "$LINT_RESULT" = skipped; test "$BUILD_RESULT" = skipped ;; *) exit 1 ;; esac'

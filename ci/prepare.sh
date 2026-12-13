@@ -43,3 +43,4 @@ while read -r name; do
     test -f "srcpkgs/$name/template"
 done < /tmp/templates
 test -s /tmp/templates
+chown builder:builder /tmp/templates

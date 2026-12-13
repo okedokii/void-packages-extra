@@ -12,13 +12,21 @@ to CI rebuild all overlay packages. Draft PRs and PRs containing
 Remove the marker or mark a draft ready for review to enable CI.
 Manual workflow dispatch builds all packages on the selected ref.
 
-The workflow checks templates with xlint, delegates architecture restrictions
-and builds to xbps-src, and uploads unsigned XBPS files and SHA256SUMS.
+All GitHub Actions run on the Ubuntu host, including artifact transfers;
+only linting and building run in official Void containers. The build evaluates
+template restrictions for the target, uses xbps-src dependency sorting and
+strict build flags, and requires every expected source/subpackage XBPS file
+at its exact version. Unexpected nonzero exit codes or missing files fail CI.
+The workflow uploads unsigned XBPS files and SHA256SUMS.
 The clean shallow upstream checkout is cached by its pinned commit SHA.
 A single plan job restores or fetches it and shares an archive with all
 lint/build jobs; overlay files, sources and build outputs are not cached.
 A new upstream revision creates a new cache. GitHub cache scope and eviction
 rules apply; a cache miss causes a fresh shallow fetch.
+
+Infrastructure tests run with Python unittest in the planning job, without
+building a real package. Run locally with `python3 -m unittest discover -s ci/tests -v`.
+The final Verify build job requires all applicable lint/build jobs to pass.
 
 ## Upstream updates
 

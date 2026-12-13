@@ -17,6 +17,11 @@ gh api "repos/$repo/actions/runs/$run" | jq -e \
      and .head_repository.full_name == $repo
      and .head_branch == $branch and .head_sha == $sha' >/dev/null
 
+# A successful workflow alone is insufficient if its real jobs were skipped.
+gh api --paginate "repos/$repo/actions/runs/$run/jobs?filter=latest&per_page=100" --slurp |
+    jq -e 'map(.jobs) | add |
+        any(.name == "Verify build" and .conclusion == "success")' >/dev/null
+
 pr=$(gh pr list --repo "$repo" --base main --head "$branch" --state open \
     --json number,headRefOid,isCrossRepository,isDraft \
     --jq '[.[] | select(.isCrossRepository == false and .isDraft == false)][0] // empty')
