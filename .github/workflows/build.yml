@@ -6,6 +6,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Source packages (all or comma-separated names)'
+        type: string
+        default: all
+      architectures:
+        description: 'Architectures (all or comma-separated names)'
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -26,6 +35,8 @@ jobs:
     outputs:
       packages: ${{ steps.select.outputs.packages }}
       has_packages: ${{ steps.select.outputs.has_packages }}
+      matrix: ${{ steps.select.outputs.matrix }}
+      partial: ${{ steps.select.outputs.partial }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,38 +47,23 @@ jobs:
           for script in ci/*.sh; do bash -n "$script"; done
           grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
           python3 -m unittest discover -s ci/tests -v
+      - name: Select packages and architectures
+        id: select
+        run: python3 ci/plan-build.py
       - name: Read upstream revision
+        if: steps.select.outputs.has_packages == 'true'
         id: upstream
         run: echo "revision=$(cat ci/void-packages-revision)" >> "$GITHUB_OUTPUT"
       - name: Cache clean upstream tree
+        if: steps.select.outputs.has_packages == 'true'
         id: upstream-cache
         uses: actions/cache@v4
         with:
           path: .cache/void-packages.tar.gz
           key: void-packages-tree-v1-${{ steps.upstream.outputs.revision }}
       - name: Fetch pinned upstream tree
-        if: steps.upstream-cache.outputs.cache-hit != 'true'
+        if: steps.select.outputs.has_packages == 'true' && steps.upstream-cache.outputs.cache-hit != 'true'
         run: bash ci/fetch-upstream.sh
-      - name: Select source packages
-        id: select
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          case "$EVENT" in
-            pull_request) base="$PR_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
-            *) base="" ;;
-          esac
-          bash ci/select-packages.sh "$base" > /tmp/selected-packages
-          cat /tmp/selected-packages
-          echo "packages=$(jq -Rsc 'split("\n") | map(select(length > 0))' /tmp/selected-packages)" >> "$GITHUB_OUTPUT"
-          if [ -s /tmp/selected-packages ]; then
-            echo "has_packages=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_packages=false" >> "$GITHUB_OUTPUT"
-          fi
       - name: Share upstream tree with build jobs
         if: steps.select.outputs.has_packages == 'true'
         uses: actions/upload-artifact@v4
@@ -114,15 +110,7 @@ jobs:
       PACKAGES: ${{ needs.plan.outputs.packages }}
     strategy:
       fail-fast: false
-      matrix:
-        config:
-          - { arch: x86_64,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 1 }
-          - { arch: i686,         host: i686,        libc: glibc, platform: linux/386,   test: 1 }
-          - { arch: aarch64,      host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
-          - { arch: armv7l,       host: x86_64,      libc: glibc, platform: linux/amd64, test: 0 }
-          - { arch: x86_64-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 1 }
-          - { arch: armv6l-musl,  host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
-          - { arch: aarch64-musl, host: x86_64-musl, libc: musl,  platform: linux/amd64, test: 0 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,7 +135,7 @@ jobs:
           if-no-files-found: error
 
   verify:
-    name: Verify build
+    name: ${{ needs.plan.outputs.partial == 'true' && 'Verify selected build' || 'Verify build' }}
     needs: [plan, xlint, build]
     if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-latest
