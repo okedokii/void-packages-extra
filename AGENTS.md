@@ -13,6 +13,7 @@
 ## CI and workflow
 - Keep the workflow and shared scripts package-agnostic. No hardcoded package names, versions, package-specific checks or dependencies.
 - Use official Void containers, the pinned upstream tree, xbps-src and upstream common/travis scripts where compatible with an overlay. Use GitHub-hosted runners for public PRs, never personal runners.
+- Cache only the pristine pinned upstream tree, keyed by its commit SHA. Apply the overlay only after extraction; never cache modified trees or build outputs in this cache.
 - Keep CI and package changes in independent PRs and commits. Add each new package in its own PR, with a Void-style commit title.
 - Draft PRs and the [ci skip] marker defer CI; do not remove the marker or launch a build until authorized when the operator requests deferral.
 - Require green CI and appropriate runtime acceptance before publication. A successful build alone is not runtime acceptance.

@@ -35,6 +35,18 @@ jobs:
         run: |
           for script in ci/*.sh; do bash -n "$script"; done
           grep -Eq '^[0-9a-f]{40}$' ci/void-packages-revision
+      - name: Read upstream revision
+        id: upstream
+        run: echo "revision=$(cat ci/void-packages-revision)" >> "$GITHUB_OUTPUT"
+      - name: Cache clean upstream tree
+        id: upstream-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/void-packages.tar.gz
+          key: void-packages-tree-v1-${{ steps.upstream.outputs.revision }}
+      - name: Fetch pinned upstream tree
+        if: steps.upstream-cache.outputs.cache-hit != 'true'
+        run: bash ci/fetch-upstream.sh
       - name: Select source packages
         id: select
         env:
@@ -55,6 +67,16 @@ jobs:
           else
             echo "has_packages=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Share upstream tree with build jobs
+        if: steps.select.outputs.has_packages == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache/void-packages.tar.gz
+          compression-level: 0
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   xlint:
     name: Lint templates
@@ -75,6 +97,11 @@ jobs:
           bash -c true
           useradd -m -G xbuilder builder
       - uses: classabbyamp/treeless-checkout-action@v1
+      - name: Download shared upstream tree
+        uses: actions/download-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache
       - name: Prepare overlay
         run: bash ci/prepare.sh
       - name: Run lints
@@ -124,6 +151,11 @@ jobs:
           bash -c true
           useradd -m -G xbuilder builder
       - uses: classabbyamp/treeless-checkout-action@v1
+      - name: Download shared upstream tree
+        uses: actions/download-artifact@v4
+        with:
+          name: void-packages-upstream
+          path: .cache
       - name: Prepare overlay and masterdir
         run: |
           bash ci/prepare.sh

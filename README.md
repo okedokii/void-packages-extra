@@ -14,6 +14,12 @@ Manual workflow dispatch builds all packages on the selected ref.
 
 The workflow checks templates with xlint, delegates architecture restrictions
 and builds to xbps-src, and uploads unsigned XBPS files and SHA256SUMS.
+The clean shallow upstream checkout is cached by its pinned commit SHA.
+A single plan job restores or fetches it and shares an archive with all
+lint/build jobs; overlay files, sources and build outputs are not cached.
+A new upstream revision creates a new cache. GitHub cache scope and eviction
+rules apply; a cache miss causes a fresh shallow fetch.
+
 No automatic publishing. An empty overlay or unsupported architecture
 does not require a package artifact.
 

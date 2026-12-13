@@ -6,12 +6,14 @@ revision=$(cat "$overlay/ci/void-packages-revision")
 mkdir -p /build
 chown builder:builder /build
 cd /build
-sudo -u builder git init void-packages
+# The plan job supplies a pristine shallow checkout, never a build tree.
+archive="$overlay/.cache/void-packages.tar.gz"
+test -s "$archive"
+test ! -e void-packages
+sudo -u builder tar -xzf "$archive" -C /build
 cd void-packages
-sudo -u builder git remote add origin https://github.com/void-linux/void-packages.git
-sudo -u builder git fetch --depth=1 origin "$revision"
-sudo -u builder git checkout --detach FETCH_HEAD
 test "$(sudo -u builder git rev-parse HEAD)" = "$revision"
+test -z "$(sudo -u builder git status --porcelain --untracked-files=all)"
 
 # Include the entire overlay so packages can depend on one another.
 # Do not silently overwrite an existing upstream package.
