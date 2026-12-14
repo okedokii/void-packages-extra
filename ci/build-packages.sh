@@ -58,7 +58,7 @@ while IFS= read -r pkg; do
     done < <(value subpackages "$meta")
 done < "$templates"
 
-# Keep the list for upstream show_files.sh aligned with actual builds.
+# Keep the list of eligible packages for artifact collection.
 if (( ! ${#selected[@]} )); then
     : > "$templates"
     echo "No supported packages for $arch."

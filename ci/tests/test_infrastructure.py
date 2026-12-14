@@ -197,25 +197,21 @@ class UpstreamTests(Workspace):
                         f"url.file://{self.root}/.insteadOf",
                         GIT_CONFIG_VALUE_0="https://github.com/void-linux/void-packages.git")
 
-    def test_resolve_master(self):
-        result = self.run_cmd("bash", str(CI / "resolve-upstream.sh"))
+    def test_fetch_master(self):
+        result = self.run_cmd("bash", str(CI / "fetch-upstream.sh"))
         self.assertEqual(result.stdout.strip(), self.latest)
-
-    def test_fetch_exact_revision(self):
-        self.env["UPSTREAM_REVISION"] = self.first
-        self.run_cmd("bash", str(CI / "fetch-upstream.sh"))
         self.run_cmd("tar", "-xzf", ".cache/void-packages.tar.gz")
         checkout = self.root / "void-packages"
-        self.assertEqual(self.git("-C", str(checkout), "rev-parse", "HEAD"), self.first)
-        self.assertEqual((checkout / "README.md").read_text(), "first")
+        self.assertEqual(self.git("-C", str(checkout), "rev-parse", "HEAD"), self.latest)
+        self.assertEqual((checkout / "README.md").read_text(), "second")
         self.assertEqual(self.git("-C", str(checkout), "status", "--porcelain"), "")
+        self.assertEqual(self.git("-C", str(checkout), "rev-parse", "--is-shallow-repository"), "true")
 
-    def test_fetch_invalid_revision(self):
-        for revision in ("", "master", "a" * 39):
-            with self.subTest(revision=revision):
-                self.env["UPSTREAM_REVISION"] = revision
-                result = self.run_cmd("bash", str(CI / "fetch-upstream.sh"), check=False)
-                self.assertNotEqual(result.returncode, 0)
+    def test_missing_master(self):
+        self.git("branch", "-m", "other")
+        result = self.run_cmd("bash", str(CI / "fetch-upstream.sh"), check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / ".cache/void-packages.tar.gz").exists())
 
 
 if __name__ == "__main__":
