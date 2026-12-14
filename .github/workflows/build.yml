@@ -97,11 +97,44 @@ jobs:
         with:
           name: void-packages-upstream
           path: .cache
+      - name: Restore downloaded packages
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .cache/downloads/xbps
+          key: void-downloads-v1-lint-x86_64-musl-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            void-downloads-v1-lint-x86_64-musl-
+      - name: Record restored download cache
+        id: cache_before
+        continue-on-error: true
+        run: python3 ci/download-cache.py before
       - name: Lint in official Void container
+        id: container
         run: |
+          mkdir -p .cache/downloads/xbps
           docker run --rm --platform linux/amd64 \
             -v "$PWD:/overlay:ro" -w /overlay -e PACKAGES -e UPSTREAM_REVISION \
+            -v "$PWD/.cache/downloads/xbps:/var/cache/xbps" \
             ghcr.io/void-linux/void-musl-full /bin/sh /overlay/ci/container.sh lint
+      - name: Make download cache accessible to the runner
+        if: ${{ !cancelled() && (steps.container.outcome == 'success' || steps.container.outcome == 'failure') }}
+        continue-on-error: true
+        run: sudo chown -R "$(id -u):$(id -g)" .cache/downloads/xbps
+      - name: Check download cache changes
+        id: cache_after
+        if: ${{ !cancelled() && (steps.container.outcome == 'success' || steps.container.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          CACHE_BEFORE: ${{ steps.cache_before.outputs.digest }}
+        run: python3 ci/download-cache.py after
+      - name: Save downloaded packages
+        if: ${{ !cancelled() && steps.cache_after.outputs.changed == 'true' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .cache/downloads/xbps
+          key: void-downloads-v1-lint-x86_64-musl-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     name: Build packages (${{ matrix.config.arch }})
@@ -126,14 +159,59 @@ jobs:
         with:
           name: void-packages-upstream
           path: .cache
+      - name: Restore downloaded packages and sources
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: |
+            .cache/downloads/xbps
+            .cache/downloads/hostdir/repocache-*
+            .cache/downloads/hostdir/sources
+          key: void-downloads-v1-build-${{ matrix.config.arch }}-${{ matrix.config.host }}-${{ matrix.config.libc }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            void-downloads-v1-build-${{ matrix.config.arch }}-${{ matrix.config.host }}-${{ matrix.config.libc }}-
+      - name: Record restored download cache
+        id: cache_before
+        continue-on-error: true
+        run: python3 ci/download-cache.py before
       - name: Build in official Void container
+        id: container
         run: |
-          mkdir -p artifacts
+          mkdir -p artifacts .cache/downloads/{xbps,hostdir}
           docker run --rm --privileged --platform "${{ matrix.config.platform }}" \
             -v /dev:/dev -v "$PWD:/overlay:ro" -v "$PWD/artifacts:/out" \
+            -v "$PWD/.cache/downloads/xbps:/var/cache/xbps" \
+            -v "$PWD/.cache/downloads/hostdir:/download-cache" \
             -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES -e UPSTREAM_REVISION \
             ghcr.io/void-linux/void-${{ matrix.config.libc }}-full \
             /bin/sh /overlay/ci/container.sh build
+      - name: Make download cache accessible to the runner
+        if: ${{ !cancelled() && (steps.container.outcome == 'success' || steps.container.outcome == 'failure') }}
+        continue-on-error: true
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" .cache/downloads/xbps
+          for path in .cache/downloads/hostdir/repocache-* .cache/downloads/hostdir/sources; do
+            if [ -d "$path" ]; then
+              sudo chown -R "$(id -u):$(id -g)" "$path"
+            fi
+          done
+      - name: Check download cache changes
+        id: cache_after
+        if: ${{ !cancelled() && (steps.container.outcome == 'success' || steps.container.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          CACHE_BEFORE: ${{ steps.cache_before.outputs.digest }}
+        run: python3 ci/download-cache.py after
+      - name: Save downloaded packages and sources
+        if: ${{ !cancelled() && steps.cache_after.outputs.changed == 'true' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            .cache/downloads/xbps
+            .cache/downloads/hostdir/repocache-*
+            .cache/downloads/hostdir/sources
+          key: void-downloads-v1-build-${{ matrix.config.arch }}-${{ matrix.config.host }}-${{ matrix.config.libc }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.config.arch }}
