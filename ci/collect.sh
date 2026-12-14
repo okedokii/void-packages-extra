@@ -4,7 +4,6 @@ set -euo pipefail
 output=/out
 mkdir -p "$output"
 cd /build/void-packages
-export XBPS_TARGET_ARCH="$ARCH"
 # build-packages.sh explicitly skips declared architecture restrictions.
 # Export all packages actually produced, including dependency packages
 # and subpackages, without assuming any particular package names.

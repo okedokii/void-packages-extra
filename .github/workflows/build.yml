@@ -50,25 +50,13 @@ jobs:
       - name: Select packages and architectures
         id: select
         run: python3 ci/plan-build.py
-      - name: Resolve upstream master
+      - name: Fetch upstream master
         if: steps.select.outputs.has_packages == 'true'
         id: upstream
         run: |
-          revision=$(bash ci/resolve-upstream.sh)
+          revision=$(bash ci/fetch-upstream.sh)
           echo "Upstream revision: $revision"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
-      - name: Cache clean upstream tree
-        if: steps.select.outputs.has_packages == 'true'
-        id: upstream-cache
-        uses: actions/cache@v4
-        with:
-          path: .cache/void-packages.tar.gz
-          key: void-packages-tree-v1-${{ steps.upstream.outputs.revision }}
-      - name: Fetch resolved upstream tree
-        if: steps.select.outputs.has_packages == 'true' && steps.upstream-cache.outputs.cache-hit != 'true'
-        env:
-          UPSTREAM_REVISION: ${{ steps.upstream.outputs.revision }}
-        run: bash ci/fetch-upstream.sh
       - name: Share upstream tree with build jobs
         if: steps.select.outputs.has_packages == 'true'
         uses: actions/upload-artifact@v4

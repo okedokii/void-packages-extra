@@ -27,7 +27,4 @@ fi
 sudo -Eu builder common/travis/set_mirror.sh
 sudo -Eu builder common/travis/prepare.sh
 sudo -Eu builder bash /overlay/ci/build-packages.sh "$BOOTSTRAP" "$ARCH" "$TEST"
-if [ -s /tmp/templates ]; then
-    sudo -Eu builder common/travis/show_files.sh "$BOOTSTRAP" "$ARCH"
-fi
 bash /overlay/ci/collect.sh
