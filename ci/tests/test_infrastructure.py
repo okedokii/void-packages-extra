@@ -183,6 +183,28 @@ else:
 
 
 
+class CollectionTests(Workspace):
+    def collect(self, templates):
+        self.write("templates", templates)
+        self.env["ARCH"] = "x86_64"
+        return self.run_cmd("bash", str(CI / "collect.sh"),
+                            str(self.root / "out"), str(self.root),
+                            str(self.root / "templates"), check=False)
+
+    def test_no_supported_packages(self):
+        self.assertEqual(self.collect("").returncode, 0)
+        self.assertEqual(list((self.root / "out").iterdir()), [])
+
+    def test_missing_expected_packages(self):
+        self.assertNotEqual(self.collect("alpha\n").returncode, 0)
+
+    def test_collect_packages(self):
+        self.write("hostdir/binpkgs/alpha-1.0_1.x86_64.xbps", "fixture")
+        self.assertEqual(self.collect("alpha\n").returncode, 0)
+        self.assertEqual(sorted(p.name for p in (self.root / "out").iterdir()),
+                         ["SHA256SUMS", "alpha-1.0_1.x86_64.xbps"])
+
+
 class UpstreamTests(Workspace):
     def setUp(self):
         super().setUp()
