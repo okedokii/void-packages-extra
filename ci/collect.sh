@@ -1,9 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-output=/out
+output="${1:-/out}"
+workspace="${2:-/build/void-packages}"
+templates="${3:-/tmp/templates}"
 mkdir -p "$output"
-cd /build/void-packages
+cd "$workspace"
 # build-packages.sh explicitly skips declared architecture restrictions.
 # Export all packages actually produced, including dependency packages
 # and subpackages, without assuming any particular package names.
@@ -20,6 +22,5 @@ if (( ${#packages[@]} )); then
     sha256sum "${packages[@]}" > SHA256SUMS
     chmod a+r "${packages[@]}" SHA256SUMS
 else
-    test ! -s /tmp/templates
-    printf 'No supported packages for %s.\n' "$ARCH" > build-status.txt
+    test ! -s "$templates"
 fi
