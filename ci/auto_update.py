@@ -25,6 +25,7 @@ GITHUB_URL = re.compile(
 ERRORS = {"network_error", "not_detected", "only_older", "missed_release", "uncertain", "error"}
 REPORT = "auto-update-report"
 RUN_TITLE = "Auto Update dry-run"
+WRITE_TITLE = "Auto Update write"
 MAX_HISTORY = 3
 
 
@@ -413,7 +414,17 @@ def history(api, current):
     return result
 
 
+def possible_auto_pr(pr, repo, package):
+    # This is only a compute filter. The writer must prove actual App
+    # ownership and the exact previous head before mutating anything.
+    head = pr.get("head") or {}
+    return ((head.get("repo") or {}).get("full_name") == repo
+            and head.get("ref") == f"auto-update/{package}"
+            and (pr.get("user") or {}).get("type") == "Bot")
+
+
 def prep():
+    write = os.environ.get("WRITE_MODE") == "true"
     fixture = os.environ["FIXTURE"] == "true"
     source = Path("ci/tests/fixtures/auto-update") if fixture else Path("srcpkgs")
     packages = source_packages(source)
@@ -435,7 +446,7 @@ def prep():
                         alias = source / name
                         if alias.is_symlink():
                             name = os.readlink(alias)
-                        if name in packages:
+                        if name in packages and not (write and possible_auto_pr(pr, api.repo, name)):
                             blocked.add(name)
         histories = history(api, int(os.environ["GITHUB_RUN_ID"]))
     Path("history.json").write_text(json.dumps(histories))
@@ -443,7 +454,7 @@ def prep():
              has_packages=str(bool(packages)).lower(), source=str(source))
 
 
-def annotate(row, histories, threshold):
+def annotate(row, histories, threshold, suppress_repeat=True):
     streak = int(row["status"] in ERRORS)
     complete = bool(histories)
     fingerprint = hashlib.sha256(row["diff"].encode()).hexdigest() if row["diff"] else None
@@ -458,7 +469,8 @@ def annotate(row, histories, threshold):
             complete = False
             break
         prior = matches[0]
-        if fingerprint and prior.get("candidate_fingerprint") == fingerprint and prior["candidate"] == row["candidate"]:
+        if (suppress_repeat and fingerprint and prior.get("candidate_fingerprint") == fingerprint
+                and prior["candidate"] == row["candidate"]):
             row["status"] = "repeat_candidate"
             row["diff"] = None
             row["files"] = []
@@ -512,7 +524,7 @@ def report():
     threshold = int(os.environ.get("ERROR_THRESHOLD", "3"))
     m.require(1 <= threshold <= MAX_HISTORY + 1, "Invalid error threshold")
     for row in rows:
-        annotate(row, histories, threshold)
+        annotate(row, histories, threshold, suppress_repeat=os.environ.get("WRITE_MODE") != "true")
     sha, upstream = os.environ["GITHUB_SHA"], os.environ["UPSTREAM_REVISION"]
     main = os.environ["MAIN_SHA"]
     m.require(all(m.match(m.SHA, value) for value in (sha, upstream, main)), "Invalid source SHA")
@@ -520,7 +532,7 @@ def report():
                   fixture=fixture, packages=rows)
     Path("report.json").write_text(json.dumps(result, ensure_ascii=True, indent=2))
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-        print("## Auto Update dry-run" + (" (isolated trial)" if fixture else ""), file=summary)
+        print("## " + (WRITE_TITLE if os.environ.get("WRITE_MODE") == "true" else RUN_TITLE) + (" (isolated trial)" if fixture else ""), file=summary)
         print(f"Source SHA: `{sha}` — upstream: `{upstream}`", file=summary)
         if not rows:
             print("\nNo accepted source packages; no-op.", file=summary)

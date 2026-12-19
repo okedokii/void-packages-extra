@@ -1,11 +1,12 @@
 name: Package maintenance
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'auto-update' && 'Auto Update dry-run' || 'Package maintenance' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'auto-update-write' && 'Auto Update write' || github.event_name == 'workflow_dispatch' && inputs.operation == 'auto-update' && 'Auto Update dry-run' || 'Package maintenance' }}
 
 on:
   pull_request:
     paths:
       - '.github/workflows/maintenance.yml'
       - 'ci/auto_update.py'
+      - 'ci/auto_update_write.py'
       - 'ci/maintenance.py'
       - 'ci/container.sh'
       - 'ci/prepare.sh'
@@ -22,7 +23,7 @@ on:
         description: Maintenance operation
         required: true
         type: choice
-        options: [checksum, update-check, auto-update]
+        options: [checksum, update-check, auto-update, auto-update-write]
       package:
         description: Changed source package (required if ambiguous)
         type: string
@@ -44,7 +45,8 @@ jobs:
   resolve:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.operation != 'auto-update') ||
+      ((github.event_name == 'workflow_dispatch' &&
+       (inputs.operation == 'checksum' || inputs.operation == 'update-check')) ||
        (github.event.issue.pull_request &&
         (contains(github.event.comment.body, '/checksum') ||
          contains(github.event.comment.body, '/update-check'))))
@@ -179,7 +181,8 @@ jobs:
     name: Auto Update dry-run
     if: >-
       (github.event_name == 'workflow_dispatch' &&
-       github.ref == 'refs/heads/main' && inputs.operation == 'auto-update') ||
+       github.ref == 'refs/heads/main' &&
+       (inputs.operation == 'auto-update' || inputs.operation == 'auto-update-write')) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        !github.event.pull_request.draft &&
@@ -194,6 +197,7 @@ jobs:
       FIXTURE: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
       MAIN_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
       ERROR_THRESHOLD: '3'
+      WRITE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'auto-update-write' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -247,3 +251,45 @@ jobs:
           path: result/
           if-no-files-found: ignore
           retention-days: 1
+
+  auto-write:
+    name: Create or update package PR
+    needs: dry-run
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && inputs.operation == 'auto-update-write' &&
+      needs.dry-run.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: auto-update
+    concurrency:
+      group: auto-update-write
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: auto-update-report
+          path: report
+      - name: Validate report and independently confirm release metadata
+        run: python3 ci/auto_update_write.py validate
+      - name: Create narrowly scoped App token
+        id: app
+        uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-actions: read
+          permission-checks: read
+      - name: Recheck main, PR and lease; write only approved candidate
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: python3 ci/auto_update_write.py write
