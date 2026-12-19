@@ -1,8 +1,13 @@
 #!/bin/sh
 set -eu
 
-mode="${1:?lint or build required}"
-case "$mode" in lint|build) ;; *) exit 1 ;; esac
+mode="${1:?lint, build or maintenance required}"
+case "$mode" in lint|build|maintenance) ;; *) exit 1 ;; esac
+
+# For maintenance stdout is reserved for the bounded JSON result.
+if [ "$mode" = maintenance ]; then
+    exec 3>&1 1>&2
+fi
 
 # Same mirror and bootstrap procedure as the official Void workflow.
 mkdir -p /etc/xbps.d
@@ -11,10 +16,19 @@ sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
 xbps-install -Syu xbps
 xbps-install -yu
 xbps-install -y sudo bash grep curl git xtools jq
+if [ "$mode" = maintenance ]; then
+    xbps-install -y python3
+fi
 useradd -m -G xbuilder builder
 
 bash /overlay/ci/prepare.sh
 cd /build/void-packages
+if [ "$mode" = maintenance ]; then
+    # No bootstrap or package build: try the host tools first.
+    # PR shell code runs only as builder, never with sudo/root.
+    exec sudo -u builder env NO_COLOR=1 REQUEST="$REQUEST" \
+        python3 /overlay/ci/maintenance.py compute >&3 3>&-
+fi
 if [ "$mode" = lint ]; then
     export LICENSE_LIST="$PWD/common/travis/license.lst"
     status=0

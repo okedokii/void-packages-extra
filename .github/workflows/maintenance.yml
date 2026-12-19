@@ -1,0 +1,170 @@
+name: Package maintenance
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open PR number
+        required: true
+        type: string
+      operation:
+        description: Maintenance operation
+        required: true
+        type: choice
+        options: [checksum, update-check]
+      package:
+        description: Changed source package (required if ambiguous)
+        type: string
+      architecture:
+        description: Target architecture
+        type: choice
+        default: x86_64
+        options: [x86_64, i686, x86_64-musl, aarch64, aarch64-musl, armv7l, armv6l-musl]
+      sha:
+        description: Expected exact PR head SHA (optional; rejects stale requests)
+        type: string
+      previous_version:
+        description: Known previous stable version for update-check trial only
+        type: string
+
+permissions: {}
+
+jobs:
+  resolve:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.issue.pull_request &&
+        (contains(github.event.comment.body, '/checksum') ||
+         contains(github.event.comment.body, '/update-check'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      pr: ${{ steps.request.outputs.pr }}
+      sha: ${{ steps.request.outputs.sha }}
+      repo: ${{ steps.request.outputs.repo }}
+      package: ${{ steps.request.outputs.package }}
+      arch: ${{ steps.request.outputs.arch }}
+      request: ${{ steps.request.outputs.request }}
+      request_key: ${{ steps.request.outputs.request_key }}
+      notice: ${{ steps.request.outputs.notice }}
+      cached: ${{ steps.request.outputs.cached }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/maintenance.py resolve
+
+  compute:
+    needs: resolve
+    if: needs.resolve.outputs.request != '' && needs.resolve.outputs.cached != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      REQUEST: ${{ needs.resolve.outputs.request }}
+      HEAD_SHA: ${{ needs.resolve.outputs.sha }}
+      PACKAGES: ${{ format('["{0}"]', needs.resolve.outputs.package) }}
+      ARCH: ${{ needs.resolve.outputs.arch }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ${{ needs.resolve.outputs.repo }}
+          ref: ${{ needs.resolve.outputs.sha }}
+          path: proposed
+          sparse-checkout: srcpkgs
+          persist-credentials: false
+      - name: Fetch pristine upstream once
+        working-directory: trusted
+        run: |
+          revision=$(bash ci/fetch-upstream.sh)
+          echo "Upstream revision: $revision"
+          echo "UPSTREAM_REVISION=$revision" >> "$GITHUB_ENV"
+      - name: Calculate or diagnose in isolated Void container
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C proposed rev-parse HEAD)" = "$HEAD_SHA"
+          test -d proposed/srcpkgs && test ! -L proposed/srcpkgs
+          for checkout in trusted proposed; do
+            if git -C "$checkout" config --local --get-regexp \
+                '^(http\..*\.extraheader|credential\..*|core\.sshcommand)$' >/dev/null; then
+              echo "Unexpected persisted Git credentials" >&2
+              exit 1
+            fi
+          done
+          case "$ARCH" in
+            *-musl) libc=musl ;;
+            *) libc=glibc ;;
+          esac
+          mkdir result
+          # Never pass the runner environment, credentials, Docker socket or
+          # the entire proposed checkout. No privileged mode or host writes.
+          docker run --rm --platform linux/amd64 \
+            --security-opt no-new-privileges --pids-limit 256 \
+            -v "$PWD/trusted:/overlay:ro" \
+            -v "$PWD/proposed/srcpkgs:/proposal:ro" -w /overlay \
+            -e OVERLAY_SOURCE=/proposal -e REQUEST -e PACKAGES -e UPSTREAM_REVISION \
+            "ghcr.io/void-linux/void-${libc}-full" \
+            /bin/sh /overlay/ci/container.sh maintenance \
+            2> >(head -c 16384 > result/setup.log) | head -c 65537 > result/result.json
+          test "$(wc -c < result/result.json)" -le 65536
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: maintenance-result
+          path: result/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  publish:
+    needs: [resolve, compute]
+    if: >-
+      always() && needs.resolve.result == 'success' &&
+      needs.resolve.outputs.pr != '' && needs.resolve.outputs.cached != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Serialize publication for the PR, then recheck the bot's result marker.
+    concurrency:
+      group: maintenance-publish-${{ needs.resolve.outputs.request_key || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.compute.result == 'success'
+        continue-on-error: true
+        with:
+          name: maintenance-result
+          path: result
+      - name: Validate data and reply to the authorized PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_PR: ${{ needs.resolve.outputs.pr }}
+          TARGET_SHA: ${{ needs.resolve.outputs.sha }}
+          REQUEST: ${{ needs.resolve.outputs.request }}
+          NOTICE: ${{ needs.resolve.outputs.notice }}
+          COMPUTE_RESULT: ${{ needs.compute.result }}
+        run: python3 ci/maintenance.py publish

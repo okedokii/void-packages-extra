@@ -2,6 +2,7 @@
 set -euo pipefail
 
 overlay=$PWD
+source_overlay="${OVERLAY_SOURCE:-$overlay/srcpkgs}"
 revision="${UPSTREAM_REVISION:?upstream revision required}"
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 mkdir -p /build
@@ -18,7 +19,7 @@ test -z "$(sudo -u builder git status --porcelain --untracked-files=all)"
 
 # Include the entire overlay so packages can depend on one another.
 # Do not silently overwrite an existing upstream package.
-for entry in "$overlay"/srcpkgs/*; do
+for entry in "$source_overlay"/*; do
     [[ -e "$entry" || -L "$entry" ]] || continue
     name=${entry##*/}
     if [[ -e "srcpkgs/$name" || -L "srcpkgs/$name" ]]; then
@@ -28,7 +29,7 @@ for entry in "$overlay"/srcpkgs/*; do
     if [[ -L "$entry" ]]; then
         target=$(readlink "$entry")
         [[ "$target" =~ ^[a-zA-Z0-9][a-zA-Z0-9+_.-]*$ ]]
-        [[ -f "$overlay/srcpkgs/$target/template" ]]
+        [[ -f "$source_overlay/$target/template" ]]
     else
         test -f "$entry/template"
     fi
