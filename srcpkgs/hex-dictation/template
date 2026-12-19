@@ -1,0 +1,64 @@
+# Template file for 'hex-dictation'
+pkgname=hex-dictation
+version=3.9.1
+revision=1
+build_style=cargo
+# Malformed-request test fails with TCP connection reset in CI.
+make_check_args="-- --test-threads=1
+ --skip local_api::text_processing::tests::a_malformed_request_is_invalid"
+hostmakedepends="cmake pkg-config shaderc"
+makedepends="alsa-lib-devel libxkbcommon-devel openblas-devel openssl-devel
+ SPIRV-Headers vulkan-loader-devel"
+short_desc="Local voice dictation application"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://anoma.ly/hex"
+changelog="https://github.com/anomalyco/hex/releases"
+distfiles="https://github.com/anomalyco/hex/archive/refs/tags/v${version}.tar.gz"
+checksum=b67b2f2de0fad1ab12eee2d15ca423e46680c46a1041468683bb8913bba90de8
+
+case "$XBPS_TARGET_MACHINE" in
+	i686*) broken="transcribe-cpp-sys assumes 64-bit ABI";;
+	armv[67]l*) broken="tract-linalg fails to compile NEON assembly";;
+esac
+
+export TRANSCRIBE_CMAKE_ARGS="-DGGML_NATIVE=OFF"
+
+_setup_env() {
+	# Work around cc-rs mixing host and target compiler flags.
+	# https://github.com/rust-lang/cc-rs/issues/1469
+	export CFLAGS_${RUST_BUILD//-/_}="${CFLAGS_host}" \
+		CXXFLAGS_${RUST_BUILD//-/_}="${CXXFLAGS_host}" \
+		LDFLAGS_${RUST_BUILD//-/_}="${LDFLAGS_host}" \
+		CFLAGS_${RUST_TARGET//-/_}="${CFLAGS}" \
+		CXXFLAGS_${RUST_TARGET//-/_}="${CXXFLAGS}" \
+		LDFLAGS_${RUST_TARGET//-/_}="${LDFLAGS}" \
+		CFLAGS="" CXXFLAGS="" LDFLAGS=""
+}
+
+pre_build() {
+	_setup_env
+}
+
+pre_check() {
+	_setup_env
+}
+
+pre_install() {
+	_setup_env
+}
+
+post_install() {
+	mv "$DESTDIR/usr/bin/hex" "$DESTDIR/usr/bin/hex-dictation"
+	vsed -i 's|@HEX_BIN@|/usr/bin/hex-dictation|g' \
+	 packaging/anomaly.hex.desktop
+	vinstall packaging/anomaly.hex.desktop 644 usr/share/applications
+	local size icons=packaging/linux/icons/hicolor
+	for size in 16 24 32 48 64 128 256 512; do
+		vinstall "${icons}/${size}x${size}/apps/anomaly.hex.png" \
+		 644 "usr/share/icons/hicolor/${size}x${size}/apps"
+	done
+	vdoc "$FILESDIR/README.voidlinux"
+	vlicense LICENSE
+	vlicense THIRD_PARTY_NOTICES.md
+}

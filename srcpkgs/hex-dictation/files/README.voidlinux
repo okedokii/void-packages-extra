@@ -1,0 +1,8 @@
+Optional dependencies:
+
+- libX11, libxcb, libXcursor, libXi, libxkbcommon-x11: X11 support.
+- wl-clipboard: Wayland clipboard.
+- wtype: keyboard emulation on compatible Wayland compositors.
+- ffmpeg: video recording and processing.
+- libpipewire: Wayland screen capture.
+- libva: hardware video encoding.
