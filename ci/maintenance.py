@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import resource
 import selectors
+import shlex
 import signal
 import time
 import subprocess
@@ -431,7 +432,7 @@ def compute(req):
     result = dict(request=req, version=version, urls=urls, files=[], diagnostics="",
                   status="error", observed_version=version)
     try:
-        return calculate(req, result, template, original, opts, sums)
+        return calculate(req, result, template, original, opts, sums, text)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         result["status"] = "error"
         result["files"] = []
@@ -439,7 +440,49 @@ def compute(req):
         return result
 
 
-def calculate(req, result, template, original, opts, sums):
+def fetch_probe(package, version, urls, sums):
+    """A disposable native bootstrap template for ordinary, resolved distfiles.
+
+    Only fetch is invoked. No package build, target sysroot, nested namespace,
+    or execution of the original template's build/fetch functions is needed.
+    """
+    require(match(NAME, package) and match(VERSION, version), "Invalid probe identity")
+    require(urls and (not sums or len(sums) == len(urls)), "Invalid probe distfiles")
+    for url in urls:
+        file_identity(url)
+    require(all(match(SUM, s) for s in sums), "Invalid probe checksum")
+    return "\n".join((
+        "pkgname=" + package, "version=" + version, "revision=1",
+        "short_desc='Temporary checksum probe'",
+        "homepage=https://example.invalid", "license=MIT",
+        "bootstrap=yes", "do_install() { :; }",
+        "distfiles=" + shlex.quote(" ".join(urls)),
+        "checksum=" + shlex.quote(" ".join(sums or ["0" * 64] * len(urls))),
+        "",
+    ))
+
+
+def check_fetch_hooks(original, shown):
+    # A probe must not silently bypass a custom fetch implementation from
+    # the proposed template, its declared build style or its build helpers.
+    scripts = [original]
+    for line in shown.splitlines():
+        m = re.fullmatch(r"(build_style|build_helper):\s+(\S+)", line)
+        if not m:
+            continue
+        kind, name = m.groups()
+        require(match(NAME, name), "Invalid fetch-related metadata")
+        dirs = (("common/environment/build-style", "common/build-style")
+                if kind == "build_style" else ("common/build-helper",))
+        for directory in dirs:
+            path = Path(directory) / (name + ".sh")
+            if path.is_file():
+                scripts.append(path.read_text())
+    require(not any(re.search(r"\b(?:pre_fetch|do_fetch|post_fetch)\b", script)
+                    for script in scripts), "Custom fetch hooks require manual handling")
+
+
+def calculate(req, result, template, original, opts, sums, shown=""):
     pkg, arch = req["package"], req["arch"]
     version, urls = result["version"], result["urls"]
     if req["op"] == "update-check":
@@ -468,37 +511,33 @@ def calculate(req, result, template, original, opts, sums):
     require(urls, "No distfiles; manual handling required")
     require(not sums or (len(sums) == len(urls) and all(match(SUM, s) for s in sums)),
             "Contents checksums, mixed or ambiguous lists require manual handling")
-    require(not re.search(r"(?m)^\s*(?:function\s+)?(?:pre_fetch|do_fetch|post_fetch)\s*(?:\(|\{)",
-                          original), "Custom fetch hooks require manual handling")
+    check_fetch_hooks(original, shown)
     require(len(re.findall(r"(?m)^checksum=", original)) == 1,
             "Expected one checksum assignment; manual handling required")
-    # xgensum fetches without stopping at a mismatch against the old pin.
-    # A fresh hostdir prevents reuse of previous downloads or by_sha256.
+    # Resolve using the requested architecture above; downloading those
+    # exact URLs is architecture-independent. Stock host fetch for a temporary
+    # bootstrap template needs no base-chroot or user namespace. Use a fresh
+    # native masterdir/hostdir; no build or dependency installation.
+    probe = fetch_probe(pkg, version, urls, sums)
+    template.unlink()
+    template.write_text(probe)
     with Path("etc/conf").open("a") as conf:
         conf.write('\nXBPS_DISTFILES_MIRROR=""\nXBPS_DISTFILES_FALLBACK=""\n')
+    native_opts = ["./xbps-src"]
     with tempfile.TemporaryDirectory(prefix="maintenance-") as host:
-        # xgensum calls xbps-src -I fetch, which disables remote repos.
-        # Bootstrap explicitly first, with remote repos enabled. For cross
-        # targets bootstrap the container's native host, not the target.
-        command_output(["bash", "common/travis/set_mirror.sh"])
-        native = arch_args(arch)
-        bootstrap = native if native[0] == "-A" else []
-        command_output(["./xbps-src", *bootstrap, "-H", host, "binary-bootstrap"],
-                       timeout=300, limit=1024 * 1024)
-        _, log = command_output(["xgensum", "-i", "-a", arch, "-H", host, pkg],
-                                timeout=480)
+        _, log = command_output(["xgensum", "-i", "-H", host, pkg], timeout=480)
         for url in urls:
             require(f"fetching distfile '{file_identity(url)}' from '{url}'" in log,
                     "No fresh fetch evidence for expected distfile")
-        _, text = command_output([*opts, "show", pkg])
+        _, text = command_output([*native_opts, "show", pkg])
         after, after_urls, generated = metadata(text, pkg)
         require((after, after_urls) == (version, urls), "Version or distfiles changed")
         directory = Path(host) / "sources" / f"{pkg}-{version}"
         rows = checksum_files(directory, urls, generated)
         # Clear the upstream fetch-done marker before normal verification.
         # Clean preserves the downloaded distfiles in hostdir.
-        command_output([*opts, "-H", host, "-I", "clean", pkg], timeout=60)
-        command_output([*opts, "-H", host, "-I", "fetch", pkg], timeout=120)
+        command_output([*native_opts, "-H", host, "-I", "clean", pkg], timeout=60)
+        command_output([*native_opts, "-H", host, "-I", "fetch", pkg], timeout=120)
         require(checksum_files(directory, urls, generated) == rows,
                 "Downloads changed during verification")
         result["files"] = rows
@@ -506,7 +545,7 @@ def calculate(req, result, template, original, opts, sums):
         result["diagnostics"] = ("Old pin differs; do not accept a changed archive for "
                                  "the same version without independent verification."
                                  if sums and sums != generated else
-                                 "Fresh distfiles verified with xbps-digest and xbps-src fetch.")
+                                 "Resolved distfiles verified with xgensum, xbps-digest and native xbps-src fetch in a temporary bootstrap template (no build).")
     return result
 
 
