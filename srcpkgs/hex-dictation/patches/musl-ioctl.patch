@@ -1,0 +1,11 @@
+--- a/crates/capture/src/linux/pipewire.rs
++++ b/crates/capture/src/linux/pipewire.rs
+@@ -1105,7 +1105,7 @@
+     let sync = DmaBufSync {
+         flags: SYNC_READ | if start { 0 } else { SYNC_END },
+     };
+-    unsafe { libc::ioctl(fd as c_int, DMA_BUF_IOCTL_SYNC, &sync) };
++    unsafe { libc::ioctl(fd as c_int, DMA_BUF_IOCTL_SYNC as libc::Ioctl, &sync) };
+ }
+ 
+ /// `Context` for a missing PipeWire library, worded for the person.

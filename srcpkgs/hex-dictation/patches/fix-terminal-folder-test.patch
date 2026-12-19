@@ -1,0 +1,14 @@
+The build environment may set HOME=/tmp. Match the home-relative display
+expectation used by the adjacent dev-build test.
+
+--- a/src/capture_host/routing/rule_match.rs
++++ b/src/capture_host/routing/rule_match.rs
+@@ -435,7 +435,7 @@
+             m,
+             Some(RuleMatch::Terminal {
+                 folder: TERMINAL_FOLDER.into(),
+-                display: TERMINAL_FOLDER.into(),
++                display: shorten_home(&dir),
+             })
+         );
+         // Ghostty at the home folder or a filesystem root has no folder to key on,
