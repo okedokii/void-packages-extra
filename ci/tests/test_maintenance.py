@@ -169,6 +169,42 @@ class MaintenanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m.checksum_files(directory, [URL], [DIGEST])
 
+    def test_checksum_bootstraps_native_host_before_fetch_and_cleans(self):
+        for arch, bootstrap in (("x86_64", ["-A", "x86_64"]),
+                                ("i686", ["-A", "i686"]),
+                                ("x86_64-musl", ["-A", "x86_64-musl"]),
+                                ("aarch64-musl", [])):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as tmp:
+                req = {**REQ, "arch": arch}
+                result = {**RESULT, "request": req, "files": [], "status": "error"}
+                cwd = os.getcwd()
+                try:
+                    os.chdir(tmp)
+                    Path("etc").mkdir()
+                    template = Path("template")
+                    original = "checksum=" + DIGEST + "\n"
+                    template.write_text(original)
+                    with patch.object(m, "command_output", side_effect=[
+                        (0, ""), (0, ""),
+                        (0, f"fetching distfile 'demo-1.0.tar.gz' from '{URL}'"),
+                        (0, f"pkgname: demo\nversion: 1.0\ndistfiles: {URL}\nchecksum: {DIGEST}"),
+                        (0, ""), (0, ""),
+                    ]) as call, patch.object(m, "checksum_files", return_value=RESULT["files"]):
+                        out = m.calculate(req, result, template, original,
+                                          ["./xbps-src", *m.arch_args(arch)], [DIGEST])
+                    commands = [x.args[0] for x in call.call_args_list]
+                    self.assertEqual(commands[0], ["bash", "common/travis/set_mirror.sh"])
+                    self.assertEqual(commands[1][:-3], ["./xbps-src", *bootstrap])
+                    self.assertEqual(commands[1][-3], "-H")
+                    self.assertEqual(commands[1][-1], "binary-bootstrap")
+                    self.assertEqual(commands[2][:4], ["xgensum", "-i", "-a", arch])
+                    self.assertEqual(commands[-2][-3:], ["-I", "clean", "demo"])
+                    self.assertEqual(commands[-1][-3:], ["-I", "fetch", "demo"])
+                    self.assertEqual(commands[1][-2], commands[2][-2])
+                    self.assertEqual(out["status"], "verified")
+                finally:
+                    os.chdir(cwd)
+
     def test_update_check_diagnostic_requires_evidence(self):
         req = {**REQ, "op": "update-check"}
         result = {**RESULT, "request": req, "files": [], "status": "observed",

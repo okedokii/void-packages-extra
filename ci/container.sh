@@ -24,7 +24,7 @@ useradd -m -G xbuilder builder
 bash /overlay/ci/prepare.sh
 cd /build/void-packages
 if [ "$mode" = maintenance ]; then
-    # No bootstrap or package build: try the host tools first.
+    # Update checks need no bootstrap. Checksum bootstraps only for fetch.
     # PR shell code runs only as builder, never with sudo/root.
     exec sudo -u builder env NO_COLOR=1 REQUEST="$REQUEST" \
         python3 /overlay/ci/maintenance.py compute >&3 3>&-

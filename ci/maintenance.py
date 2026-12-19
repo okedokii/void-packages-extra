@@ -322,7 +322,7 @@ def metadata(text, package, checksum=True):
     return fields["version"][0], urls, fields.get("checksum", [])
 
 
-def command_output(args, timeout=120, allow_failure=False, env=None):
+def command_output(args, timeout=120, allow_failure=False, env=None, limit=LIMIT):
     data = bytearray()
     deadline = time.monotonic() + timeout
     with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -334,11 +334,11 @@ def command_output(args, timeout=120, allow_failure=False, env=None):
                     remaining = deadline - time.monotonic()
                     require(remaining > 0 and selector.select(remaining),
                             "Command timed out")
-                    chunk = os.read(proc.stdout.fileno(), min(8192, LIMIT + 1 - len(data)))
+                    chunk = os.read(proc.stdout.fileno(), min(8192, limit + 1 - len(data)))
                     if not chunk:
                         break
                     data.extend(chunk)
-                    require(len(data) <= LIMIT, "Command output exceeded limit")
+                    require(len(data) <= limit, "Command output exceeded limit")
             proc.wait(timeout=max(0.1, deadline - time.monotonic()))
         except BaseException:
             try:
@@ -477,8 +477,16 @@ def calculate(req, result, template, original, opts, sums):
     with Path("etc/conf").open("a") as conf:
         conf.write('\nXBPS_DISTFILES_MIRROR=""\nXBPS_DISTFILES_FALLBACK=""\n')
     with tempfile.TemporaryDirectory(prefix="maintenance-") as host:
+        # xgensum calls xbps-src -I fetch, which disables remote repos.
+        # Bootstrap explicitly first, with remote repos enabled. For cross
+        # targets bootstrap the container's native host, not the target.
+        command_output(["bash", "common/travis/set_mirror.sh"])
+        native = arch_args(arch)
+        bootstrap = native if native[0] == "-A" else []
+        command_output(["./xbps-src", *bootstrap, "-H", host, "binary-bootstrap"],
+                       timeout=300, limit=1024 * 1024)
         _, log = command_output(["xgensum", "-i", "-a", arch, "-H", host, pkg],
-                                timeout=600)
+                                timeout=480)
         for url in urls:
             require(f"fetching distfile '{file_identity(url)}' from '{url}'" in log,
                     "No fresh fetch evidence for expected distfile")
@@ -487,8 +495,10 @@ def calculate(req, result, template, original, opts, sums):
         require((after, after_urls) == (version, urls), "Version or distfiles changed")
         directory = Path(host) / "sources" / f"{pkg}-{version}"
         rows = checksum_files(directory, urls, generated)
-        # Re-run the normal fetch verification with the generated pin. No build.
-        command_output([*opts, "-H", host, "-I", "fetch", pkg], timeout=180)
+        # Clear the upstream fetch-done marker before normal verification.
+        # Clean preserves the downloaded distfiles in hostdir.
+        command_output([*opts, "-H", host, "-I", "clean", pkg], timeout=60)
+        command_output([*opts, "-H", host, "-I", "fetch", pkg], timeout=120)
         require(checksum_files(directory, urls, generated) == rows,
                 "Downloads changed during verification")
         result["files"] = rows

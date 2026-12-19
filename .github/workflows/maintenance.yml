@@ -113,11 +113,17 @@ jobs:
             *-musl) libc=musl ;;
             *) libc=glibc ;;
           esac
+          # xbps-uunshare needs nested user namespaces for checksum fetch only.
+          # Keep no-new-privileges, no extra capabilities, and read-only mounts.
+          namespace_options=()
+          if [ "$(jq -er '.op' <<< "$REQUEST")" = checksum ]; then
+            namespace_options=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined)
+          fi
           # The trusted host wrapper drains both streams and bounds saved artifacts.
           # Never pass the runner environment, credentials, Docker socket or
           # the entire proposed checkout. No privileged mode or host writes.
           python3 trusted/ci/maintenance.py run-container docker run --rm --platform linux/amd64 \
-            --security-opt no-new-privileges --pids-limit 256 \
+            --security-opt no-new-privileges "${namespace_options[@]}" --pids-limit 256 \
             -v "$PWD/trusted:/overlay:ro" \
             -v "$PWD/proposed/srcpkgs:/proposal:ro" -w /overlay \
             -e OVERLAY_SOURCE=/proposal -e REQUEST -e PACKAGES -e UPSTREAM_REVISION \
