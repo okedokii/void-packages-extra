@@ -1,0 +1,4 @@
+site="file://${FILESDIR}/releases.html"
+single_directory=yes
+pattern='fixture-\K[0-9.]+(?:rc[0-9]+)?(?=\.tar\.gz)'
+ignore="*rc*"
