@@ -1,0 +1,15 @@
+name: Hex source checksum
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/hex-source-checksum.yml']
+permissions:
+  contents: read
+jobs:
+  checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and hash source
+        run: |
+          curl --fail --location --retry 3 https://github.com/anomalyco/hex/archive/refs/tags/v3.9.0.tar.gz -o hex-3.9.0.tar.gz
+          sha256sum hex-3.9.0.tar.gz
