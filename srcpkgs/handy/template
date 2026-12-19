@@ -1,0 +1,44 @@
+# Template file for 'handy'
+pkgname=handy
+version=0.10.3
+revision=1
+build_wrksrc=src-tauri
+build_style=cargo
+configure_args="--features tauri/custom-protocol"
+hostmakedepends="cmake nodejs pkg-config shaderc"
+makedepends="alsa-lib-devel glslang-devel gtk-layer-shell-devel
+ libayatana-appindicator-devel libevdev-devel libgomp-devel
+ libwebkit2gtk41-devel libxkbcommon-devel libXrandr-devel openssl-devel
+ pulseaudio-devel SPIRV-Headers SPIRV-Tools-devel vulkan-loader-devel"
+short_desc="Offline speech-to-text application"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://github.com/cjpais/Handy"
+changelog="https://github.com/cjpais/Handy/releases"
+distfiles="https://github.com/cjpais/Handy/archive/refs/tags/v${version}.tar.gz"
+checksum=03f3f0f432e1c15ce7a95316223923180d117635bdde0c2c0c117914f6b434a2
+
+case "$XBPS_TARGET_MACHINE" in
+	i686*) broken="Native Rollup does not support Linux i686";;
+	armv[67]l*) broken="Unsupported ARM CPU instructions in bundled libraries";;
+esac
+
+pre_build() {
+	cd "$wrksrc"
+	npm install --ignore-scripts
+	npm run build
+}
+
+post_install() {
+	vmkdir usr/lib/Handy
+	cp -a resources "$DESTDIR/usr/lib/Handy/"
+	cp -a transcribe-libs/. "$DESTDIR/usr/lib/Handy/"
+	vinstall "$FILESDIR/Handy.desktop" 644 usr/share/applications
+	for size in 32 64 128; do
+		vinstall "icons/${size}x${size}.png" 644 \
+		 "usr/share/icons/hicolor/${size}x${size}/apps" handy.png
+	done
+	vinstall icons/128x128@2x.png 644 \
+	 usr/share/icons/hicolor/256x256/apps handy.png
+	vlicense ../LICENSE
+}
