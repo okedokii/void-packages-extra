@@ -1,12 +1,15 @@
 """Offline maintenance contract tests. No network, Void bootstrap or build."""
 import datetime as dt
+import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import maintenance as m
@@ -225,6 +228,137 @@ class MaintenanceTests(unittest.TestCase):
             m.command_output([sys.executable, "-c", "print('x'*70000)"])
         with self.assertRaises(ValueError):
             m.command_output([sys.executable, "-c", "import time; time.sleep(2)"], timeout=.05)
+
+    def test_container_cli_drains_setup_before_result(self):
+        # Reproduce the actual SIGPIPE regression: setup exceeds both the saved
+        # log limit and the OS pipe buffer before the result is produced.
+        with tempfile.TemporaryDirectory() as tmp:
+            child = (
+                "import os, signal; signal.signal(signal.SIGPIPE, signal.SIG_DFL); "
+                "os.write(2, b'x' * 1048576); os.write(2, b'setup complete'); "
+                "os.write(1, b'{\"status\":\"verified\"}')"
+            )
+            proc = subprocess.run(
+                [sys.executable, str(Path(m.__file__).resolve()), "run-container",
+                 sys.executable, "-c", child], cwd=tmp, capture_output=True, timeout=10)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, b"")
+            directory = Path(tmp) / "result"
+            self.assertEqual(json.loads((directory / "result.json").read_bytes()),
+                             {"status": "verified"})
+            log = (directory / "setup.log").read_bytes()
+            self.assertEqual(len(log), m.SETUP_LOG_LIMIT)
+            self.assertTrue(log.endswith(b"setup complete"))
+
+    def test_container_drains_interleaved_output_and_rejects_overflow(self):
+        child = """import os, signal
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+for i in range(128):
+    os.write(1, b"x" * 8192)
+    os.write(2, b"y" * 8192)
+os.write(2, b"end")
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "oversized"):
+                m.run_container([sys.executable, "-c", child], directory, timeout=10)
+            self.assertEqual((directory / "result.json").stat().st_size, m.LIMIT + 1)
+            log = (directory / "setup.log").read_bytes()
+            self.assertEqual(len(log), m.SETUP_LOG_LIMIT)
+            self.assertTrue(log.endswith(b"end"))
+
+    def test_container_propagates_exit_and_requires_nonempty_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            child = "import os; os.write(2, b'failure detail'); raise SystemExit(23)"
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                status = m.run_container([sys.executable, "-c", child], directory)
+            self.assertEqual(status, 23)
+            self.assertIn("exit 23", stderr.getvalue())
+            self.assertEqual((directory / "setup.log").read_bytes(), b"failure detail")
+            self.assertEqual((directory / "result.json").read_bytes(), b"")
+            with self.assertRaisesRegex(ValueError, "missing"):
+                m.run_container([sys.executable, "-c", "pass"], directory)
+            # Exact size boundary is allowed, but not one byte more.
+            m.run_container([sys.executable, "-c", f"print('x'*{m.LIMIT},end='')"],
+                            directory)
+            self.assertEqual((directory / "result.json").stat().st_size, m.LIMIT)
+
+    def test_container_timeout_preserves_bounded_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "timed out"):
+                m.run_container([sys.executable, "-c", "import time; time.sleep(5)"],
+                                directory, timeout=.1)
+            self.assertTrue((directory / "setup.log").is_file())
+            self.assertEqual((directory / "result.json").read_bytes(), b"")
+
+    def test_http_diagnostics_exclude_secrets_and_response_body(self):
+        with patch.dict(os.environ, {"GH_TOKEN": "secret-token",
+                                     "GITHUB_REPOSITORY": "owner/repo"}):
+            api = m.API()
+        for code in (302, 403, 404, 422):
+            with self.subTest(code=code):
+                error = HTTPError("https://example.com/secret", code, "secret-reason",
+                                  {"X-GitHub-Request-Id": "1234:ABCD"},
+                                  io.BytesIO(b"secret-response"))
+                with patch.object(api.opener, "open", side_effect=error):
+                    with self.assertRaises(m.APIError) as raised:
+                        api.get("/repos/owner/repo/issues/29/comments?secret-query",
+                                {"body": "secret-body"}, "POST")
+                message = str(raised.exception)
+                self.assertIn(f"HTTP {code}", message)
+                self.assertIn("POST /repos/owner/repo/issues/29/comments", message)
+                self.assertIn("1234:ABCD", message)
+                self.assertNotIn("secret", message)
+
+    def test_publisher_reports_real_outcome_to_exact_pr(self):
+        data = {"number": REQ["pr"], "state": "open",
+                "base": {"ref": "main", "repo": {"full_name": REQ["repo"]}},
+                "head": {"sha": REQ["sha"], "repo": {"full_name": REQ["repo"]}}}
+        env = {"TARGET_PR": str(REQ["pr"]), "TARGET_SHA": REQ["sha"],
+               "GITHUB_RUN_ID": "123", "REQUEST": json.dumps(REQ), "NOTICE": ""}
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                path = Path("result/result.json")
+                path.parent.mkdir()
+                for compute_result, payload, expected_ok in (
+                    ("success", RESULT, True),
+                    ("failure", RESULT, False),
+                    ("success", {**RESULT, "files": []}, False),
+                ):
+                    with self.subTest(compute_result=compute_result, ok=expected_ok):
+                        path.write_text(json.dumps(payload))
+                        api = Mock(repo=REQ["repo"])
+                        api.pr.return_value = data
+                        api.comments.return_value = []
+                        with patch.dict(os.environ, {**env, "COMPUTE_RESULT": compute_result}), \
+                             patch.object(m, "API", return_value=api):
+                            if expected_ok:
+                                m.publish()
+                            else:
+                                with self.assertRaisesRegex(ValueError, "did not produce"):
+                                    m.publish()
+                        api.get.assert_called_once()
+                        route, body, method = api.get.call_args.args
+                        self.assertEqual((route, method),
+                                         ("/repos/owner/repo/issues/29/comments", "POST"))
+                        self.assertTrue(body["body"].startswith(m.marker(REQ, expected_ok)))
+                        self.assertIn(REQ["sha"], body["body"])
+                        self.assertEqual(DIGEST in body["body"], expected_ok)
+                # If the head moves immediately before publication, don't write.
+                path.write_text(json.dumps(RESULT))
+                api = Mock(repo=REQ["repo"])
+                api.pr.side_effect = [data, {**data, "head": {**data["head"], "sha": "c" * 40}}]
+                api.comments.return_value = []
+                with patch.dict(os.environ, {**env, "COMPUTE_RESULT": "success"}), \
+                     patch.object(m, "API", return_value=api):
+                    m.publish()
+                api.get.assert_not_called()
+            finally:
+                os.chdir(cwd)
 
 
 if __name__ == "__main__":
