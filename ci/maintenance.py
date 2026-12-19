@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import quote, urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9+_.-]{0,127}")
@@ -27,6 +28,7 @@ ARCHES = ("x86_64", "i686", "x86_64-musl", "aarch64", "aarch64-musl",
           "armv7l", "armv6l-musl")
 OPS = ("checksum", "update-check")
 LIMIT = 65536
+SETUP_LOG_LIMIT = 16384
 MAX_FILES = 32
 BOT_ID = 41898282  # GitHub Actions bot on github.com
 
@@ -70,6 +72,10 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class APIError(RuntimeError):
+    """Failed GitHub API operation, without headers or response contents."""
+
+
 class API:
     def __init__(self):
         self.opener = build_opener(NoRedirect())
@@ -86,8 +92,17 @@ class API:
                           "Content-Type": "application/json",
                           "X-GitHub-Api-Version": "2022-11-28",
                       })
-        with self.opener.open(req, timeout=30) as response:
-            data = response.read(16 * 1024 * 1024 + 1)
+        try:
+            with self.opener.open(req, timeout=30) as response:
+                data = response.read(16 * 1024 * 1024 + 1)
+        except HTTPError as exc:
+            # Never log headers, bodies, query strings or redirect URLs.
+            route = re.sub(r"[^A-Za-z0-9_./%:-]", "?", urlsplit(path).path)[:240]
+            request_id = (exc.headers or {}).get("X-GitHub-Request-Id", "")
+            detail = (f" (request {request_id})"
+                      if re.fullmatch(r"[A-Za-z0-9:-]{1,100}", request_id) else "")
+            exc.close()
+            raise APIError(f"GitHub API {method} {route}: HTTP {exc.code}{detail}") from None
         require(len(data) <= 16 * 1024 * 1024, "API response too large")
         return json.loads(data)
 
@@ -337,6 +352,53 @@ def command_output(args, timeout=120, allow_failure=False, env=None):
     return proc.returncode, report
 
 
+def run_container(args, directory, timeout=17 * 60):
+    """Drain both Docker streams to EOF without logging untrusted output."""
+    directory.mkdir(exist_ok=True)
+    result = bytearray()
+    setup = bytearray()
+    deadline = time.monotonic() + timeout
+    try:
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as proc:
+            try:
+                with selectors.DefaultSelector() as selector:
+                    selector.register(proc.stdout, selectors.EVENT_READ, "result")
+                    selector.register(proc.stderr, selectors.EVENT_READ, "setup")
+                    while selector.get_map():
+                        remaining = deadline - time.monotonic()
+                        ready = selector.select(max(0, remaining))
+                        require(remaining > 0 and ready, "Container timed out")
+                        for event, _ in ready:
+                            chunk = os.read(event.fd, 8192)
+                            if not chunk:
+                                selector.unregister(event.fileobj)
+                            elif event.data == "result":
+                                # Keep a byte beyond the limit to detect overflow.
+                                result.extend(chunk[:max(0, LIMIT + 1 - len(result))])
+                            else:
+                                # Keep the diagnostic tail; drain all earlier bytes.
+                                setup.extend(chunk)
+                                del setup[:-SETUP_LOG_LIMIT]
+                proc.wait(timeout=max(0.1, deadline - time.monotonic()))
+            except BaseException:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+    finally:
+        (directory / "result.json").write_bytes(result)
+        (directory / "setup.log").write_bytes(setup)
+    if proc.returncode:
+        # Preserve the actual process exit status, including a signal.
+        print(f"Container command failed (exit {proc.returncode}); see setup.log",
+              file=sys.stderr)
+        return proc.returncode if proc.returncode > 0 else 128 - proc.returncode
+    require(0 < len(result) <= LIMIT, "Container result missing or oversized")
+    return 0
+
+
 def arch_args(arch):
     return ["-A" if arch.startswith(("x86_64", "i686")) else "-a", arch]
 
@@ -561,6 +623,8 @@ def main():
         resolve()
     elif mode == "publish":
         publish()
+    elif mode == "run-container":
+        sys.exit(run_container(sys.argv[2:], Path("result")))
     elif mode == "compute":
         # Bound child output and archives per file, plus runner/container timeout.
         resource.setrlimit(resource.RLIMIT_FSIZE, (2 * 1024**3, 2 * 1024**3))
@@ -579,7 +643,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as exc:
+    except (ValueError, APIError) as exc:
         # One bounded line, with a fixed prefix, never a workflow command.
         sys.exit("Maintenance failed: " + str(exc).replace("\n", " ").replace("\r", " ")[:500])
     except Exception as exc:
