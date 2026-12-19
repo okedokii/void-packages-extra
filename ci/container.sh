@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-mode="${1:?lint, build or maintenance required}"
-case "$mode" in lint|build|maintenance) ;; *) exit 1 ;; esac
+mode="${1:?lint, build, maintenance or auto-update required}"
+case "$mode" in lint|build|maintenance|auto-update) ;; *) exit 1 ;; esac
 
 # For maintenance stdout is reserved for the bounded JSON result.
-if [ "$mode" = maintenance ]; then
+if [ "$mode" = maintenance ] || [ "$mode" = auto-update ]; then
     exec 3>&1 1>&2
 fi
 
@@ -16,7 +16,7 @@ sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
 xbps-install -Syu xbps
 xbps-install -yu
 xbps-install -y sudo bash grep curl git xtools jq
-if [ "$mode" = maintenance ]; then
+if [ "$mode" = maintenance ] || [ "$mode" = auto-update ]; then
     xbps-install -y python3
 fi
 useradd -m -G xbuilder builder
@@ -28,6 +28,10 @@ if [ "$mode" = maintenance ]; then
     # PR shell code runs only as builder, never with sudo/root.
     exec sudo -u builder env NO_COLOR=1 REQUEST="$REQUEST" \
         python3 /overlay/ci/maintenance.py compute >&3 3>&-
+fi
+if [ "$mode" = auto-update ]; then
+    exec sudo -u builder env NO_COLOR=1 PACKAGES="$PACKAGES" BLOCKED="$BLOCKED" \
+        python3 /overlay/ci/auto_update.py compute >&3 3>&-
 fi
 if [ "$mode" = lint ]; then
     export LICENSE_LIST="$PWD/common/travis/license.lst"

@@ -1,19 +1,28 @@
 name: Package maintenance
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'auto-update' && 'Auto Update dry-run' || 'Package maintenance' }}
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/maintenance.yml'
+      - 'ci/auto_update.py'
+      - 'ci/maintenance.py'
+      - 'ci/container.sh'
+      - 'ci/prepare.sh'
+      - 'ci/tests/fixtures/auto-update/**'
   issue_comment:
     types: [created]
   workflow_dispatch:
     inputs:
       pr:
-        description: Open PR number
-        required: true
+        description: Open PR number (not used by auto-update)
+        required: false
         type: string
       operation:
         description: Maintenance operation
         required: true
         type: choice
-        options: [checksum, update-check]
+        options: [checksum, update-check, auto-update]
       package:
         description: Changed source package (required if ambiguous)
         type: string
@@ -35,7 +44,7 @@ jobs:
   resolve:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && inputs.operation != 'auto-update') ||
        (github.event.issue.pull_request &&
         (contains(github.event.comment.body, '/checksum') ||
          contains(github.event.comment.body, '/update-check'))))
@@ -165,3 +174,76 @@ jobs:
           NOTICE: ${{ needs.resolve.outputs.notice }}
           COMPUTE_RESULT: ${{ needs.compute.result }}
         run: python3 ci/maintenance.py publish
+
+  dry-run:
+    name: Auto Update dry-run
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' && inputs.operation == 'auto-update') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       !github.event.pull_request.draft &&
+       !contains(github.event.pull_request.body, '[ci skip]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    env:
+      FIXTURE: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
+      MAIN_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
+      ERROR_THRESHOLD: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Identify source packages, open PRs and report history
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.event_name == 'workflow_dispatch' && github.token || '' }}
+        run: python3 ci/auto_update.py prep
+      - name: Fetch pristine upstream once
+        run: |
+          revision=$(bash ci/fetch-upstream.sh)
+          echo "Upstream revision: $revision"
+          echo "UPSTREAM_REVISION=$revision" >> "$GITHUB_ENV"
+      - name: Calculate candidate in isolated Void container
+        if: steps.plan.outputs.has_packages == 'true'
+        env:
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+          BLOCKED: ${{ steps.plan.outputs.blocked }}
+          SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -d "$SOURCE" && test ! -L "$SOURCE"
+          if git config --local --get-regexp \
+              '^(http\..*\.extraheader|credential\..*|core\.sshcommand)$' >/dev/null; then
+            echo "Unexpected persisted Git credentials" >&2
+            exit 1
+          fi
+          python3 ci/maintenance.py run-container docker run --rm --platform linux/amd64 \
+            --security-opt no-new-privileges --pids-limit 256 \
+            -v "$PWD:/overlay:ro" -v "$PWD/$SOURCE:/proposal:ro" -w /overlay \
+            -e OVERLAY_SOURCE=/proposal -e PACKAGES -e BLOCKED -e UPSTREAM_REVISION \
+            ghcr.io/void-linux/void-glibc-full /bin/sh /overlay/ci/container.sh auto-update
+      - name: Summarize read-only result
+        env:
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+        run: python3 ci/auto_update.py report
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-update-report
+          path: report.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: auto-update-diagnostics
+          path: result/
+          if-no-files-found: ignore
+          retention-days: 1
