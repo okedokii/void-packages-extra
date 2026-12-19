@@ -7,3 +7,5 @@ homepage="https://github.com/jqlang/jq"
 license=MIT
 distfiles="https://github.com/jqlang/jq/releases/download/jq-${version}/jq-${version}.tar.gz"
 checksum=2be64e7129cecb11d5906290eba10af694fb9e3e7f9fc208a311dc33ca837eb0
+# The fixture is metadata/fetch-only, but xbps-src still validates install hooks.
+do_install() { :; }
