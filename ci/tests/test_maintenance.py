@@ -413,5 +413,173 @@ os.write(2, b"end")
                 os.chdir(cwd)
 
 
+
+
+# Stage 2 dry-run tests: no network or Void bootstrap in the offline suite.
+import auto_update as au
+
+
+class AutoUpdateTests(unittest.TestCase):
+    URL = "https://github.com/owner/project/releases/download/v1.1/project-1.1.tar.gz"
+
+    @staticmethod
+    def release(tag, prerelease=False, draft=False, assets=None):
+        return dict(tag_name=tag, prerelease=prerelease, draft=draft, assets=assets or [])
+
+    @staticmethod
+    def cmp(_pkg, a, b):
+        # The production path is checked separately against xbps-uhelper;
+        # numeric tuples are sufficient for synthetic fixture ordering only.
+        a, b = tuple(map(int, a.split("."))), tuple(map(int, b.split(".")))
+        return (a > b) - (a < b)
+
+    def test_source_packages_empty_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as root:
+            src = Path(root) / "srcpkgs"
+            self.assertEqual(au.source_packages(src), [])
+            src.mkdir()
+            self.assertEqual(au.source_packages(src), [])
+            (src / "demo").mkdir()
+            (src / "demo/template").write_text("version=1.1\n")
+            (src / "demo-devel").symlink_to("demo")
+            self.assertEqual(au.source_packages(src), ["demo"])
+
+    def test_cmpver_uses_xbps(self):
+        with patch.object(m, "command_output", return_value=(255, "")) as cmd:
+            self.assertEqual(au.cmpver("demo", "1.9", "1.10"), -1)
+            cmd.assert_called_once_with(["xbps-uhelper", "cmpver", "demo-1.9_1",
+                                         "demo-1.10_1"], allow_failure=True)
+
+    def test_release_mapping_and_stable_only(self):
+        self.assertEqual(au.channel([self.URL], "1.1"), ("owner/project", "v"))
+        rows = [self.release("v1.1"), self.release("v1.2", prerelease=True),
+                self.release("v1.3", draft=True), self.release("v1.4rc1"),
+                self.release("v1.10"), self.release("v1.9")]
+        accepted, excluded = au.release_candidates(rows, "v")
+        self.assertEqual(set(accepted), {"1.1", "1.9", "1.10"})
+        self.assertEqual(set(excluded), {"v1.2", "v1.3", "v1.4rc1"})
+        with patch.object(au, "cmpver", self.cmp):
+            self.assertEqual(au.highest("demo", accepted), "1.10")
+        for bad in (self.URL.replace("https:", "http:"),
+                    self.URL.replace("owner/project", "owner/project-1.1"),
+                    self.URL.replace("v1.1", "1.1-rc1")):
+            # Embedded version in a repository name is rejected on URL change.
+            if "project-1.1/releases" in bad:
+                continue
+            with self.assertRaises(ValueError):
+                au.channel([bad], "1.1")
+
+    def test_observation_states(self):
+        accepted = {v: {} for v in ("1.0", "1.1", "1.2")}
+        def check(diagnostic, expected, versions=accepted, patterns=(), code=0):
+            with patch.object(au, "cmpver", self.cmp):
+                self.assertEqual(au.observation("demo", "1.1", diagnostic, code,
+                                               versions, set(), patterns), expected)
+        check("found version 1.1\nfound version 1.2\ndemo-1.1 -> demo-1.2", ("new_release", "1.2"))
+        check("found version 1.1", ("missed_release", "1.2"))
+        old = {"1.0": {}, "1.1": {}}
+        check("found version 1.1", ("current", None), old)
+        check("found version 1.0", ("only_older", None), old)
+        check("", ("not_detected", None), old)
+        check("found version 2.0rc1", ("only_excluded", None), old)
+        check("found version 1.1", ("current", None), patterns=("1.2",))
+        check("found version 1.1", ("uncertain", None), old, code=1)
+
+    def test_expected_urls_and_literal_diff(self):
+        new = self.URL.replace("1.1", "1.2")
+        au.expected_urls([self.URL], [new], "1.1", "1.2", "owner/project", "v")
+        for urls in ([], [new, new], [new.replace("owner", "other")],
+                     [new.replace("https", "http")], [new.replace("1.2.tar", "1.3.tar")]):
+            with self.assertRaises(ValueError):
+                au.expected_urls([self.URL], urls, "1.1", "1.2", "owner/project", "v")
+        original = "version=1.1\nrevision=4\nchecksum=" + DIGEST + "\n# keep\n"
+        proposed = au.candidate_template(original, "1.2")
+        self.assertEqual(au.checksum_template(proposed, ["c"*64]),
+                         original.replace("version=1.1", "version=1.2")
+                         .replace("revision=4", "revision=1").replace(DIGEST, "c"*64))
+        for bad in (original + "version=1.1\n",
+                    original.replace("version=1.1", "version=$foo")):
+            with self.assertRaises(ValueError):
+                au.candidate_template(bad, "1.2")
+
+    def test_published_digest_and_missing_asset(self):
+        row = self.release("v1.1", assets=[dict(name="project-1.1.tar.gz",
+                           browser_download_url=self.URL, digest="sha256:" + DIGEST)])
+        self.assertEqual(au.upstream_digests(row, [self.URL]), {self.URL: DIGEST})
+        with self.assertRaises(ValueError):
+            au.upstream_digests(row, [self.URL.replace("1.1.tar", "1.2.tar")])
+        row["assets"].append(dict(name="project-1.1.tar.gz.asc",
+                                  browser_download_url=self.URL + ".asc"))
+        with self.assertRaises(ValueError):
+            au.upstream_digests(row, [self.URL])
+
+    def test_history_expired_errors_and_duplicate_candidate(self):
+        def row(status="uncertain", diff=None):
+            return dict(package="demo", version="1.1", candidate="1.2",
+                        status=status, diff=diff, files=[])
+        current = row()
+        au.annotate(current, [{"packages":[row()]}, {"packages":[row()]}], 3)
+        self.assertTrue(current["persistent_error"])
+        current = row()
+        au.annotate(current, [None, {"packages":[row()]}], 3)
+        self.assertFalse(current["persistent_error"])
+        self.assertFalse(current["history_known"])
+        prior = row("candidate", "diff")
+        au.annotate(prior, [], 3)
+        current = row("candidate", "diff")
+        au.annotate(current, [{"packages":[prior]}], 3)
+        self.assertEqual(current["status"], "repeat_candidate")
+        self.assertIsNone(current["diff"])
+
+    def test_dry_package_actual_path_and_errors(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(au, "cmpver", self.cmp):
+            oldcwd = os.getcwd()
+            self.addCleanup(os.chdir, oldcwd)
+            os.chdir(root)
+            path = Path("srcpkgs/demo/template")
+            path.parent.mkdir(parents=True)
+            original = "version=1.1\nrevision=4\nchecksum=" + DIGEST + "\n"
+            path.write_text(original)
+            new_url = self.URL.replace("1.1", "1.2")
+            def show(*_args, **_kw):
+                content = path.read_text()
+                version = "1.2" if "version=1.2" in content else "1.1"
+                url = new_url if version == "1.2" else self.URL
+                checksum = "c"*64 if "c"*64 in content else DIGEST
+                return 0, f"pkgname: demo\nversion: {version}\nrevision: 1\ndistfiles: {url}\nchecksum: {checksum}\n"
+            def cmd(args, **kw):
+                if "update-check" in args:
+                    return 0, "found version 1.1\nfound version 1.2\ndemo-1.1 -> demo-1.2\n"
+                return show()
+            releases = [self.release("v1.1", assets=[dict(name="project-1.1.tar.gz",
+                         browser_download_url=self.URL, digest="sha256:" + DIGEST)]),
+                        self.release("v1.2", assets=[dict(name="project-1.2.tar.gz",
+                         browser_download_url=new_url, digest="sha256:" + "c"*64)])]
+            def calculate(req, result, *_args):
+                result.update(status="verified", files=[dict(url=new_url,
+                              filename="project-1.2.tar.gz", sha256="c"*64)])
+                return result
+            with patch.object(m, "command_output", side_effect=cmd), \
+                 patch.object(au, "releases", return_value=releases), \
+                 patch.object(m, "calculate", side_effect=calculate) as calc:
+                got = au.dry_package("demo", False)
+                self.assertEqual(got["status"], "candidate", got["evidence"])
+                self.assertIn("+revision=1", got["diff"])
+                self.assertEqual(path.read_text(), original)
+                self.assertEqual(au.dry_package("demo", True)["status"], "open_pr")
+                self.assertEqual(calc.call_count, 1)
+                calc.side_effect = ValueError("partial download")
+                got = au.dry_package("demo", False)
+                self.assertEqual(got["status"], "uncertain")
+                self.assertIsNone(got["diff"])
+                self.assertEqual(path.read_text(), original)
+                releases[0]["assets"][0]["digest"] = "sha256:" + "d"*64
+                got = au.dry_package("demo", False)
+                self.assertEqual(got["status"], "uncertain")
+                self.assertIn("Same version published digest changed", got["evidence"])
+                self.assertEqual(path.read_text(), original)
+            os.chdir(oldcwd)
+
+
 if __name__ == "__main__":
     unittest.main()

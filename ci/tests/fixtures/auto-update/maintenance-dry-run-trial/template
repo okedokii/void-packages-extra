@@ -1,0 +1,11 @@
+# Isolated live trial only; never included in the repository overlay.
+pkgname=maintenance-dry-run-trial
+version=1.8.1
+revision=2
+short_desc="Auto Update release verification fixture"
+homepage="https://github.com/jqlang/jq"
+license=MIT
+distfiles="https://github.com/jqlang/jq/releases/download/jq-${version}/jq-${version}.tar.gz"
+checksum=2be64e7129cecb11d5906290eba10af694fb9e3e7f9fc208a311dc33ca837eb0
+# The fixture is metadata/fetch-only, but xbps-src still validates install hooks.
+do_install() { :; }
