@@ -6,4 +6,5 @@ Additional source-built packages for Void Linux.
 
 | Package | Description | Version | Homepage |
 |---|---|---|---|
+| [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
