@@ -1,0 +1,11 @@
+# Disposable stage-1 acceptance fixture. Never merge or build.
+pkgname=maintenance-stage1-disabled
+version=1.0
+revision=1
+short_desc="Maintenance acceptance fixture"
+maintainer="okedokii <oked@proton.me>"
+license=MIT
+homepage=https://example.invalid
+distfiles="https://example.invalid/maintenance-stage1-disabled-${version}.tar.gz"
+checksum=0000000000000000000000000000000000000000000000000000000000000000
+do_install() { :; }
