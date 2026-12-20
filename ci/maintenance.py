@@ -49,17 +49,6 @@ def number(value):
     return int(value)
 
 
-def command(body):
-    lines = [line.strip() for line in body.splitlines()
-             if re.match(r"^\s*/(?:checksum|update-check)(?:\s|$)", line)]
-    if not lines:
-        return None
-    require(len(lines) == 1, "Use exactly one maintenance command on its own line")
-    words = lines[0].split()
-    require(len(words) <= 3, "Use /checksum or /update-check [package] [architecture]")
-    return words[0][1:], *(words[1:] + [""] * (3 - len(words)))
-
-
 def valid_options(op, package, arch, previous):
     require(op in OPS, "Unknown operation")
     require(not package or match(NAME, package), "Invalid package")
@@ -230,20 +219,11 @@ def output(**values):
 
 
 def resolve():
+    require(os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Unexpected event")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    kind = os.environ["GITHUB_EVENT_NAME"]
+    inputs = event["inputs"]
+    pr = number(inputs["pr"])
     api = API()
-    if kind == "issue_comment":
-        if not event.get("issue", {}).get("pull_request"):
-            return
-        raw = event["comment"]["body"]
-        if not re.search(r"(?m)^\s*/(?:checksum|update-check)(?:\s|$)", raw):
-            return
-        pr = number(event["issue"]["number"])
-    elif kind == "workflow_dispatch":
-        pr = number(event["inputs"]["pr"])
-    else:
-        raise ValueError("Unexpected event")
     sender = event["sender"]
     authorized(api, sender["login"], sender["id"])
     require(sender["login"].lower() == os.environ["GITHUB_ACTOR"].lower()
@@ -253,14 +233,9 @@ def resolve():
     repo, sha = pr_identity(api, pr, data)
     output(pr=pr, sha=sha)
     try:
-        if kind == "issue_comment":
-            op, package, arch = command(raw)
-            previous = expected = ""
-        else:
-            inputs = event["inputs"]
-            op, package, arch = (inputs["operation"], inputs.get("package", ""),
-                                 inputs.get("architecture", ""))
-            expected, previous = inputs.get("sha", ""), inputs.get("previous_version", "")
+        op, package, arch = (inputs["operation"], inputs.get("package", ""),
+                             inputs.get("architecture", ""))
+        expected, previous = inputs.get("sha", ""), inputs.get("previous_version", "")
         arch = arch or "x86_64"
         valid_options(op, package, arch, previous)
         require(not expected or (match(SHA, expected) and expected == sha),
