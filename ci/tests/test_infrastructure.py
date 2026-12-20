@@ -85,6 +85,59 @@ class SelectionTests(Workspace):
         self.commit()
         self.assertEqual(self.select(base), ["alpha", "beta"])
 
+    def test_non_build_paths_do_not_select_packages(self):
+        base = self.packages()
+        for path in (
+            ".github/workflows/maintenance.yml",
+            ".github/workflows/update-readme.yml",
+            "ci/auto_update.py",
+            "ci/auto_update_write.py",
+            "ci/maintenance.py",
+            "ci/update-readme.py",
+            "ci/tests/test_maintenance.py",
+            "ci/tests/test_auto_update_write.py",
+            "ci/tests/test_update_readme.py",
+            "ci/tests/fixtures/auto-update/alpha/template",
+        ):
+            with self.subTest(path=path):
+                self.write(path, "updated")
+                self.commit()
+                self.assertEqual(self.select(base), [])
+                base = self.git("rev-parse", "HEAD")
+
+    def test_maintenance_and_package_change(self):
+        base = self.packages()
+        self.write("ci/maintenance.py", "updated")
+        self.write("srcpkgs/alpha/template", "pkgname=alpha\nversion=2")
+        self.commit()
+        self.assertEqual(self.select(base), ["alpha"])
+
+    def test_shared_or_unknown_ci_paths_select_all(self):
+        base = self.packages()
+        for path in (
+            ".github/workflows/build.yml",
+            ".github/workflows/new.yml",
+            "ci/container.sh",
+            "ci/prepare.sh",
+            "ci/fetch-upstream.sh",
+            "ci/select-packages.sh",
+            "ci/plan-build.py",
+            "ci/new-script.sh",
+            "ci/tests/test_infrastructure.py",
+        ):
+            with self.subTest(path=path):
+                self.write(path, "updated")
+                self.commit()
+                self.assertEqual(self.select(base), ["alpha", "beta"])
+                base = self.git("rev-parse", "HEAD")
+
+    def test_maintenance_and_shared_change_select_all(self):
+        base = self.packages()
+        self.write("ci/maintenance.py", "updated")
+        self.write("ci/container.sh", "updated")
+        self.commit()
+        self.assertEqual(self.select(base), ["alpha", "beta"])
+
     def test_docs_only(self):
         base = self.packages()
         self.write("README.md", "updated")
