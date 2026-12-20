@@ -26,15 +26,15 @@ RESULT = dict(request=REQ, version="1.0", observed_version="1.0",
 
 
 class MaintenanceTests(unittest.TestCase):
-    def test_command_is_exact(self):
-        self.assertIsNone(m.command("please /checksum"))
-        self.assertIsNone(m.command("/checksum-now"))
-        self.assertEqual(m.command("text\n/checksum demo aarch64-musl\ntext"),
-                         ("checksum", "demo", "aarch64-musl"))
-        self.assertEqual(m.command("/update-check"), ("update-check", "", ""))
-        for raw in ("/checksum\n/update-check", "/checksum x y z"):
-            with self.assertRaises(ValueError):
-                m.command(raw)
+    def test_comment_trigger_removed(self):
+        workflow = (Path(__file__).resolve().parents[2] /
+                    ".github/workflows/maintenance.yml").read_text()
+        self.assertNotRegex(workflow, r"(?m)^\s+issue_comment\s*:")
+        self.assertIn("workflow_dispatch:", workflow)
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "issue_comment"}), \
+             patch.object(m, "API") as api, self.assertRaisesRegex(ValueError, "Unexpected event"):
+            m.resolve()
+        api.assert_not_called()
 
     def test_options_and_request(self):
         self.assertEqual(m.validate_request(REQ), REQ)
@@ -89,6 +89,30 @@ class MaintenanceTests(unittest.TestCase):
         ]):
             self.assertEqual(m.changed_packages(api, 29, {"changed_files": 3},
                                                 REQ["repo"], REQ["sha"]), {"demo"})
+
+    def test_resolver_accepts_manual_checksum_and_update_check(self):
+        api = Mock(repo="owner/repo")
+        data = {"number": 29, "state": "open", "base": {"ref": "main",
+                "repo": {"full_name": api.repo}, "sha": "b" * 40},
+                "head": {"sha": REQ["sha"], "repo": {"full_name": REQ["repo"]}}}
+        api.pr.return_value = data
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "member",
+               "GITHUB_TRIGGERING_ACTOR": "member"}
+        with tempfile.TemporaryDirectory() as tmp:
+            event = Path(tmp) / "event.json"
+            env["GITHUB_EVENT_PATH"] = str(event)
+            for op, previous in (("checksum", ""), ("update-check", "0.9")):
+                with self.subTest(op=op):
+                    event.write_text(json.dumps({"sender": {"login": "member", "id": 42},
+                        "inputs": {"operation": op, "pr": "29", "sha": REQ["sha"],
+                                   "previous_version": previous}}))
+                    with patch.dict(os.environ, env), patch.object(m, "API", return_value=api), \
+                         patch.object(m, "authorized"), patch.object(m, "output") as output, \
+                         patch.object(m, "changed_packages", return_value={"demo"}), \
+                         patch.object(m, "existing", return_value=(None, False)):
+                        m.resolve()
+                    self.assertEqual(output.call_args.kwargs["request"],
+                                     {**REQ, "op": op, "previous": previous})
 
     def test_resolver_rejects_stale_sha_and_invalid_package(self):
         api = Mock(repo="owner/repo")

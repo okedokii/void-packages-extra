@@ -11,8 +11,6 @@ on:
       - 'ci/container.sh'
       - 'ci/prepare.sh'
       - 'ci/tests/fixtures/auto-update/**'
-  issue_comment:
-    types: [created]
   workflow_dispatch:
     inputs:
       pr:
@@ -45,11 +43,8 @@ jobs:
   resolve:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' &&
-       (inputs.operation == 'checksum' || inputs.operation == 'update-check')) ||
-       (github.event.issue.pull_request &&
-        (contains(github.event.comment.body, '/checksum') ||
-         contains(github.event.comment.body, '/update-check'))))
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.operation == 'checksum' || inputs.operation == 'update-check')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
