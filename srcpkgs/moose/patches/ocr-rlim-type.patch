@@ -1,0 +1,11 @@
+--- a/src/attachments/ocr.rs
++++ b/src/attachments/ocr.rs
+@@ -1280,7 +1280,7 @@
+             })
+         })
+         .unwrap_or_default();
+-    let memory_slots = available.saturating_sub(512 * 1024) / (MAX_TOOL_ADDRESS_SPACE / 1024);
++    let memory_slots = available.saturating_sub(512 * 1024) / (MAX_TOOL_ADDRESS_SPACE as u64 / 1024);
+     std::thread::available_parallelism()
+         .map_or(1, std::num::NonZeroUsize::get)
+         .min(memory_slots.clamp(1, 4) as usize)

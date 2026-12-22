@@ -1,0 +1,3 @@
+Optional dependencies:
+- tesseract-ocr: local text recognition (OCR).
+- tiff: text extraction from TIFF images.
