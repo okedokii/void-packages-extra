@@ -1,0 +1,39 @@
+# Template file for 'moose'
+pkgname=moose
+version=1.0.0
+revision=1
+build_style=meson
+build_helper=rust
+configure_args="-Dgui=true -Dcargo_profile=release"
+hostmakedepends="cargo gettext glib-devel gtk4-update-icon-cache pkg-config"
+makedepends="gtksourceview5-devel libadwaita-devel libzstd-devel rust-std
+ sqlite-devel"
+depends="poppler"
+short_desc="GTK application for chatting with local and cloud AI models"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later"
+homepage="https://moooossee.github.io/"
+changelog="https://github.com/moooossee/moose/releases"
+distfiles="https://github.com/moooossee/moose/archive/refs/tags/v${version}.tar.gz"
+checksum=2cfccd90b3d80c1ab8411045e2e8f866361b09ab3b76e555a0744ad5dccdec20
+
+post_patch() {
+	# Void's OCR engine is installed as tesseract-ocr.
+	vsed -i src/attachments/ocr.rs src/attachments/ocr/raster.rs \
+		-e 's/Command::new("tesseract")/Command::new("tesseract-ocr")/g'
+	if [ "$CROSS_BUILD" ]; then
+		vsed -i build-aux/cargo-build.py \
+			-e "s%/ binary_dir%/ '${RUST_TARGET}' / binary_dir%"
+	fi
+}
+
+do_check() {
+	MOOSE_STYLE_PATH=/usr/share/moose/io.github.moooossee.Moose.css \
+		MOOSE_LOCALEDIR=/usr/share/locale \
+		cargo test --locked --release --features gui \
+			--target-dir build/target
+}
+
+post_install() {
+	vdoc "$FILESDIR/README.voidlinux"
+}

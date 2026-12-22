@@ -1,0 +1,10 @@
+--- a/src/ui/window/message_actions_tests.rs
++++ b/src/ui/window/message_actions_tests.rs
+@@ -82,6 +82,7 @@
+             .build()
+             .unwrap(),
+         active_generation: std::cell::RefCell::new(None),
++        local_images: Default::default(),
+         active_model_pull: std::cell::RefCell::new(None),
+         active_model_delete: std::cell::RefCell::new(None),
+         active_conversation_id: std::cell::RefCell::new(None),
