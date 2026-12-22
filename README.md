@@ -8,3 +8,4 @@ Additional source-built packages for Void Linux.
 |---|---|---|---|
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
+| [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
