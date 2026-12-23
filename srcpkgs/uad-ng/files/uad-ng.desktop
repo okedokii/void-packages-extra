@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Universal Android Debloater Next Generation
+Comment=Remove unwanted Android apps using ADB
+Exec=uad-ng
+Icon=uad-ng
+Terminal=false
+Categories=System;
