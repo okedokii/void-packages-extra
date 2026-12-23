@@ -10,4 +10,5 @@ Additional source-built packages for Void Linux.
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
+| [winbox-bin](srcpkgs/winbox-bin/template) | MikroTik RouterOS graphical management utility | 4.5 | [Website](<https://mikrotik.com/download/winbox/>) |
 | [zerotier-one](srcpkgs/zerotier-one/template) | Peer-to-peer virtual Ethernet network service | 1.16.2 | [Website](<https://www.zerotier.com/>) |
