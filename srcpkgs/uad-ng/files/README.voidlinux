@@ -1,0 +1,6 @@
+Optional dependencies:
+- libX11, libXcursor, libXi, libXrandr, libxkbcommon-x11: X11 support.
+- wayland: Wayland support.
+- libglvnd, vulkan-loader: GPU-accelerated rendering.
+- xdg-desktop-portal and a compatible backend: file selection dialogs.
+- xdg-utils: opening links and folders.
