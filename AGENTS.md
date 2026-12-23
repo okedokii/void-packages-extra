@@ -26,6 +26,7 @@
 - Keep short_desc at most 72 characters, as required by the upstream Manual and xlint.
 - Sort dependencies alphabetically within each dependency variable (hostmakedepends, makedepends, depends, checkdepends, and subpackage dependency lists), using case-insensitive ordering consistently.
 - Set changelog whenever an official changelog, release notes or release history is available. Prefer stable, version-independent upstream URLs. Omit changelog when no reliable upstream source exists; do not invent URLs.
+- Write full URLs in changelog and distfiles; do not use $homepage, $pkgname or other variables to abbreviate URLs. Allow ${version} in distfiles for versioned downloads.
 - Prefer official versioned release tags or release archives over raw commit SHAs when a release tag exists. Use commit snapshots only when justified and document the reason.
 - Keep the original upstream distfile name. Do not use the >filename rename syntax unless there is a concrete technical need, such as a filename collision or an unusable download name; document the exception.
 - Omit wrksrc unless technically necessary. The default xbps-src extraction hook (common/hooks/do-extract/00-distfiles.sh) automatically moves a single top-level source directory to the default wrksrc (${sourcepkg}-${version}); a different upstream archive directory name, package name, tag or commit snapshot alone does not justify setting wrksrc. Add an explicit wrksrc only when the default extraction and build layout demonstrably require it.
