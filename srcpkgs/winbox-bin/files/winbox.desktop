@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WinBox
+Comment=Manage MikroTik RouterOS devices
+Exec=winbox
+Icon=winbox
+Terminal=false
+Categories=Network;System;

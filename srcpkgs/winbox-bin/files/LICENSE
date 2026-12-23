@@ -1,0 +1,109 @@
+IMPORTANT NOTICE - Export Eligibility Requirements
+This License Agreement includes export control and sanctions compliance provisions that govern your use of the Software. By downloading, installing, accessing, or otherwise using the Software, you acknowledge and agree that you are bound by all applicable export and re-export laws and regulations. Export Eligibility Requirements form an integral part of this License Agreement.
+By downloading any files from mikrotik.com, you agree to the following:
+    1. You are aware and acknowledge that the products, all hardware, software and/or technology collectively -"Products") purchased, obtained from “Mikrotīkls” SIA, a company registered in Latvia (14.03.1996., reg. No. 40003286799), or its affiliates are subject to the sanctions imposed by European Union (EU), United Nations (UN), by USA (e.g., The Office of Foreign Assets Control of United States of America (OFAC)) or by another international organization, to which the Republic of Latvia is a member state, hereinafter – International Organization, and set by binding national and international laws on export control and economic sanctions, restrictions and/or set by the binding regulation on prevention of money laundering and terrorism financing.
+    2. You may not --directly or indirectly-- make available, provide, sell, export, re-export, transfer, divert, release, or otherwise dispose of any Products and/or any support related to the Products thereof to any destination, person, entity, or end use prohibited or restricted by the laws or regulations of the European Union (EU), United Nations (UN) and USA. EU sanctions and restrictions are based on Article 215 TFEU (Treaty on the Functioning of the European Union) and decisions adopted in the framework of the Common Foreign and Security Policy and these restrictions includes but are not limited to such countries and subjects as Afghanistan, Central African Republic, Democratic Republic of the Congo, Guinea, Iran (it is prohibited to export equipment or software intended for use in the monitoring or interception by the Iranian regime of the Internet and of telephone communications in Iran), Kyrgyz Republic, Libya, Myanmar (Burma), North Korea, Somalia, Sudan, Syria, Crimea and Sevastopol (in response to the illegal annexation of Crimea and Sevastopol), Russian Federation, non-government controlled areas of Ukraine in the oblasts of Donetsk, Kherson, Luhansk and Zaporizhzhia (in response of Russia’s escalating war of aggression against Ukraine to the illegal annexation of these territories), Republic of Belarus, Venezuela and/or organizations, entities, persons specified and listed in the directives, Council decisions and regulation. Sanction regimes established by the national, USA and/or other International Organizations may expand/supplement states, persons and/or entities determined by the EU binding regulation. 
+More information could be obtained:
+https://www.sanctionsmap.eu/#/main 
+https://sanctionssearch.ofac.treas.gov/ 
+https://scsanctions.un.org/consolidated/
+    3. By accepting these Export eligibility requirements and acknowledge of trade compliance You assure that You or Your affiliated parties will not directly or indirectly sell, export, re-export, transfer, divert, release, or otherwise dispose or make available any Products and/or any support related to the Products thereof to any destination, person, entity or end use prohibited or restricted under above described laws and imposed sanctions, restrictive measures without prior authorization of corresponding authorities required by regulation.
+    4. You acknowledge that other countries may have trade laws pertaining to the export, import, use, or distribution of Products, and that compliance with same is the responsibility of You. These Export eligibility requirements and acknowledgment of trade compliance shall survive the expiration or termination of any license agreements signed by You in connection with Products.
+    5. By accepting these Export eligibility requirements and acknowledge of trade compliance hereby declare that You have been informed and warned about Export eligibility requirements and acknowledge of trade compliance and You are liable for following its rules in good faith.
+    6. Moreover by downloading any files from mikrotik.com, you agree to the following: You are not a citizen, national or resident of, and are not under the control of, the government of any country to which the United States, European Union, Latvia or United Nations has prohibited export of technical information, such as: Cuba, Iran, Libya, Myanmar (Burma), North Korea, Somalia, Sudan, Syria, Russian Federation, Republic of Belarus or Venezuela. You will not download or otherwise export or re-export the software, directly or indirectly, to the above-prohibited countries nor to citizens, national or residents of those countries. You are not listed on the United States Department of Treasury list, list of European Union, Latvia or United Nations of Specially Designated Nationals, Specially Designated Terrorists, and Specially Designated Narcotics Traffickers, nor are you listed on the United States Department of Commerce Table of Denial Orders. You will not download or otherwise export or re-export the software, directly or indirectly, to persons on the above-mentioned lists. You will not use the software for, and will not allow the software to be used for, any purposes prohibited by law of European Union (EU), United Nations (UN), by USA (e.g., The Office of Foreign Assets Control of United States of America (OFAC)) or by another international organization, to which the Republic of Latvia is a member state, including, without limitation, for the development, design, manufacture or production of nuclear, chemical, or biological weapons of mass destruction.
+
+
+MikroTik WinBox End-User License Agreement (EULA)
+
+This End-User License Agreement ("License Agreement") is a binding agreement between you (an individual or a single entity) and Mikrotikls SIA ("MikroTik"), the manufacturer and licensor of the WinBox software ("Software"). 
+
+By downloading, installing, accessing or using Software, you agree to be bound by this License Agreement. If you do not agree with the terms of this License Agreement, do not download, install, access or use the Software and delete all copies in your possession.
+
+The Software is distributed electronically and is provided free of charge. 
+
+The Software may include third-party open-source software components. Those components are licensed under their respective licenses, which are listed in Section 9. This License Agreement does not override or replace those third-party licenses. 
+
+1. Grant of License
+
+MikroTik grants you a non-exclusive, non-transferable license to:
+    • install and use one copy of the Software on a single device for the purpose of configuring and managing MikroTik products in personal or business use; 
+    • make a one back-up copy solely for archival purposes. 
+You may not copy the Software except as expressly permitted by this License Agreement.
+
+2. Restrictions and Limitations
+
+(a) Restrictions
+You may not:
+    • allow third parties to use the Software except under the terms in this License Agreement;
+    • modify, translate, reverse engineer, decompile or disassemble the Software, except as permitted by applicable law; 
+    • create derivative works based on the Software;
+    • remove or alter any proprietary notices or labels on the Software;
+    • redistribute the Software except as allowed in Section 2 (b).
+
+(b) Transfer
+You may permanently transfer all of your rights under this License Agreement only together with the permanent transfer of the device on which the Software is installed, provided that:
+    • you retain no copies of the Software;
+    • you transfer all components of the Software (including upgrades, documentation and, if applicable, the Certificates of Authenticity);
+    • the recipient agrees to the terms of this License Agreement. 
+
+(c) Termination
+Without prejudice to any other rights MikroTik may terminate this License Agreement immediately if you fail to comply with its terms. Upon termination, you must destroy all copies of the Software.
+
+(d) Trademarks
+This License Agreement does not grant you any rights to use any trademarks, service marks or logos of MikroTik.
+
+3. Records and Audit
+
+You shall maintain accurate records as necessary to verify compliance with this License Agreement. MikroTik may conduct audits during normal business hours at its own expense to verify such compliance. 
+
+4. Copyright
+
+All title and intellectual property rights in and to the Software and its documentation, and any copies of the Software, are owned by MikroTik. All rights not expressly granted under this License Agreement are reserved by MikroTik. 
+The Software is protected by copyright laws and international copyright treaties, as well as other intellectual property laws and treaties. The Software is licensed, not sold. 
+
+5. Limited Warranty
+
+The Software is provided “AS IS”, without any express or implied warranty of any kind. MikroTik disclaims all warranties, including, but not limited to merchantability, fitness for a particular purpose, non-infringement of third-party rights, uninterrupted or error-free operation, security or suitability for your intended use. In addition, the security mechanisms implemented by the Software have inherent limitations, and you are solely responsible for determining whether the Software sufficiently meets your requirements. MikroTik shall not be liable for any direct, indirect, incidental or consequential damages arising from the use or inability to use the Software, including, without limitation, loss of data, system failures, or business interruption.
+
+This Limited Warranty does not apply if you modify the Software in any way or you use the Software with hardware or software other than that for which it was designed as described in the documentation.
+
+This Limited Warranty constitutes the entire warranty regarding the Software. Some jurisdictions may not allow the exclusion of implied warranties or limitation of liability, so certain restrictions may not apply to you.
+
+6. Limitation of Liability
+
+UNDER NO CIRCUMSTANCES AND UNDER NO LEGAL THEORY, WHETHER IN TORT, CONTRACT, OR OTHERWISE, SHALL MIKROTIK OR ITS SUPPLIERS OR RESELLERS BE LIABLE TO YOU OR ANY OTHER PERSON FOR ANY INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES OF ANY KIND, INCLUDING, WITHOUT LIMITATION, DAMAGES FOR LOSS OF GOODWILL, WORK STOPPAGE, BUSINESS INTERRUPTION, COMPUTER FAILURE OR MALFUNCTION, OR ANY AND ALL OTHER COMMERCIAL DAMAGES OR LOSSES, EVEN IF MIKROTIK HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES, OR FOR ANY CLAIM BY ANY OTHER PARTY. 
+THIS LIMITATION OF LIABILITY SHALL NOT APPLY TO LIABILITY FOR DEATH OR PERSONAL INJURY TO THE EXTENT APPLICABLE LAW PROHIBITS SUCH LIMITATION. SOME JURISDICTIONS DO NOT ALLOW THE EXCLUSION OR LIMITATION OF INCIDENTAL OR CONSEQUENTIAL DAMAGES, SO THIS LIMITATION AND EXCLUSION MAY NOT APPLY TO YOU.
+
+7. Export Compliance
+
+You may not export or re-export the Software or any copy or adaptation in violation of any applicable laws or regulations. You expressly acknowledge and agree that the use, download, installation, and distribution of the Software is subject to the Export Eligibility Requirements provided at the beginning of this License Agreement or otherwise made available prior to download from mikrotik.com. You agree to comply with all such Export Eligibility Requirements, including all applicable export control laws, economic sanctions, restrictive measures, and trade compliance obligations imposed by the European Union (EU), United Nations (UN), United States of America (including OFAC), the Republic of Latvia, and any other applicable international organizations or authorities. The Export Eligibility Requirements form an integral part of this License Agreement and shall survive its termination.
+
+8. MISCELLANEOUS
+
+This License Agreement represents the complete agreement concerning this license between the parties and supersedes all prior agreements and representations between them. It may be amended only by writing signed by a duly authorized representative of MikroTik. If any provision of this License Agreement is held to be unenforceable for any reason, such provision shall be reformed only to the extent necessary to make it enforceable.
+
+For questions regarding third-party source code or licenses, contact: 
+Mikrotikls SIA
+attn: License Compliance
+Unijas iela 2, Riga, LV-1039, Latvia
+Email: mt@mikrotik.com
+
+9. Third-Party Software
+
+The Software includes third-party open-source software components, licensed under their respective licenses. The licenses applicable to these components are listed below. The actual components used may vary depending on the application version, build configuration, operating system, or runtime environment.
+
+These components are provided separately and are not governed by this License except as required by their licenses.
+
+Third-Party software:
+    • Openssl - https://www.openssl.org/, Apache 2.0 (Linux, Windows, MacOS)
+    • Inter - Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter), SIL OFL 1.1 (Linux, Windows, MacOS)
+    • JetBrains Mono - Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono), SIL OFL 1.1 (Linux, Windows, MacOS)
+    • libgcc, libstdc++ - Copyright (C) 2009 Free Software Foundation, Inc. <http://fsf.org/>, GCC Runtime Library Exception (Linux, Windows)
+    • MinGW-w64 runtime licensing - Copyright (c) 2009, 2010, 2011, 2012, 2013 by the mingw-w64 project (Windows)
+    • LLVM runtime libraries (libc++, libunwind, compiler-rt) – Apache License v2.0 with LLVM Exceptions (Windows-ARM)
+    • libxcb-cursor - Copyright © 2013 Michael Stapelberg, MIT (Linux)
+    • libdbus - https://gitlab.freedesktop.org/dbus/dbus, AFL-2.1
+
+----------------------------------------------------------------------
+
+

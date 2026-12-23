@@ -1,0 +1,25 @@
+# Template file for 'winbox-bin'
+pkgname=winbox-bin
+version=4.5
+revision=1
+archs="x86_64"
+depends="virtual?font:sans-serif"
+short_desc="MikroTik RouterOS graphical management utility"
+maintainer="okedokii <oked@proton.me>"
+license="custom:Proprietary"
+homepage="https://mikrotik.com/download/winbox/"
+changelog="https://mikrotik.com/download/winbox/"
+distfiles="https://download.mikrotik.com/routeros/winbox/${version}/WinBox_Linux.zip"
+checksum=5192817089eb91ac5d03edc68661b2603ef81f8098627ab4fd9425b6cc7546a2
+repository=nonfree
+restricted=yes
+nostrip=yes
+
+do_install() {
+	vbin WinBox winbox
+	vinstall assets/img/winbox.png 644 usr/share/icons/hicolor/1024x1024/apps
+	vinstall "$FILESDIR/winbox.png" 644 usr/share/icons/hicolor/512x512/apps
+	vinstall "$FILESDIR/winbox.desktop" 644 usr/share/applications
+	vlicense "$FILESDIR/LICENSE"
+	vlicense "$FILESDIR/THIRD-PARTY-LICENSES"
+}
