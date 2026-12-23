@@ -1,0 +1,51 @@
+# Template file for 'zerotier-one'
+pkgname=zerotier-one
+version=1.16.2
+revision=1
+build_style=gnu-makefile
+build_helper=qemu
+make_use_env=yes
+make_build_target=one
+make_build_args="ZT_SSO_SUPPORTED=0 ZT_NONFREE=0 ZT_CONTROLLER=0
+ MINIUPNPC_IS_NEW_ENOUGH=1"
+make_check_target=selftest
+make_check_args="${make_build_args}"
+makedepends="libnatpmp-devel miniupnpc-devel"
+short_desc="Peer-to-peer virtual Ethernet network service"
+maintainer="okedokii <oked@proton.me>"
+license="MPL-2.0"
+homepage="https://www.zerotier.com/"
+changelog="https://github.com/zerotier/ZeroTierOne/releases"
+distfiles="https://github.com/zerotier/ZeroTierOne/archive/refs/tags/${version}.tar.gz"
+checksum=2c607f573c6e38815433af289d364a689a203b18b51125f06c4472014d0657f0
+system_accounts="_zerotier"
+_zerotier_homedir="/var/lib/zerotier-one"
+make_dirs="/var/lib/zerotier-one 0700 _zerotier _zerotier"
+
+post_patch() {
+	# Check the target sysroot rather than the build host for NAT-PMP.
+	if [ "$CROSS_BUILD" ]; then
+		vsed -i make-linux.mk \
+			-e "s|/usr/include/natpmp.h|${XBPS_CROSS_BASE}&|"
+	fi
+	vsed -i one.cpp \
+		-e '/^#define ZT_LINUX_USER/s/"zerotier-one"/"_zerotier"/'
+	case "$XBPS_TARGET_MACHINE" in
+		armv[67]l*) vsed -i make-linux.mk -e 's/^LDLIBS?=$/&-latomic/';;
+	esac
+}
+
+post_check() {
+	vtargetrun ./zerotier-selftest
+}
+
+do_install() {
+	vbin zerotier-one
+	ln -s zerotier-one "${DESTDIR}/usr/bin/zerotier-cli"
+	ln -s zerotier-one "${DESTDIR}/usr/bin/zerotier-idtool"
+	vman doc/zerotier-one.8
+	vman doc/zerotier-cli.1
+	vman doc/zerotier-idtool.1
+	vlicense LICENSE-MPL.txt
+	vsv zerotier-one
+}
