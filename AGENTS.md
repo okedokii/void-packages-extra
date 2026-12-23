@@ -13,6 +13,7 @@
 ## Source packages
 - Follow the upstream Void Linux [CONTRIBUTING.md](https://github.com/void-linux/void-packages/blob/master/CONTRIBUTING.md) and [Manual.md](https://github.com/void-linux/void-packages/blob/master/Manual.md).
 - Keep this repository a small overlay. Do not vendor the void-packages tree or repackage upstream RPM, DEB or AppImage binaries of open-source applications.
+- Use the `-bin` suffix for new packages that install upstream-prebuilt application executables instead of compiling the application from source, regardless of license. Keep application command names unchanged where appropriate; this naming rule does not override repackaging or redistribution restrictions.
 - Each source package is self-contained under srcpkgs/<package>, with standard Void template, files/ and patches/ as needed; use the standard top-level subpackage symlinks.
 - Prefer upstream build styles and helpers, system libraries and distribution dependencies. Avoid duplicate bundled libraries and unnecessary patches.
 - Do not override do_build() or do_install() when the selected build_style already implements the required operation. Use standard build-style variables and pre_* or post_* hooks for additional steps. Override a default function only when technically necessary.
