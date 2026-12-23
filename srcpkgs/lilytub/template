@@ -1,0 +1,158 @@
+# Template file for 'lilytub'
+pkgname=lilytub
+version=0.1.17
+revision=1
+build_style=cargo
+configure_args="--no-default-features --features lilytub/audio"
+make_build_args="-p lilytub -p lilytub-scheme"
+make_check_args="-p lilytub -p lilytub-lalr -p lilytub-scheme"
+hostmakedepends="$(vopt_if studio 'lld nodejs') pkg-config
+ $(vopt_if studio rust-src)"
+makedepends="alsa-lib-devel
+ $(vopt_if studio 'librsvg-devel libwebkit2gtk41-devel')"
+depends="fontconfig"
+checkdepends="ghostscript"
+short_desc="Music engraver compatible with GNU LilyPond"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later, GPL-3.0-only, Apache-2.0 WITH LLVM-exception,
+ OFL-1.1, AGPL-3.0-only, LPPL-1.3c"
+homepage="https://github.com/ad-si/LilyTub"
+changelog="https://github.com/ad-si/LilyTub/releases"
+distfiles="https://github.com/ad-si/LilyTub/archive/refs/tags/v${version}.tar.gz"
+checksum=36b6f2d15e89096aad3d93bf9e84bb9571737c75b07bd6a7e87c2f101f697360
+
+build_options="studio"
+desc_option_studio="Build LilyTub Studio"
+# Void's WebKitGTK disables WebAssembly when built without JIT.
+case "$XBPS_TARGET_MACHINE" in
+	x86_64*|aarch64*|riscv64*) build_options_default="studio";;
+esac
+subpackages="$(vopt_if studio lilytub-studio)"
+
+# Upstream uses bit-exact reference results from macOS arm64.
+case "$XBPS_TARGET_MACHINE" in
+	i686*|x86_64*)
+		make_check_args+=" --
+		 --skip constrained_breaking::tests::agrees_with_upstream
+		 --skip simple_spacer::tests::agrees_with_upstream
+		 --skip skyline::tests::agrees_with_upstream
+		 --skip spring::tests::agrees_with_upstream"
+		;;
+esac
+
+# Avoid exhausting the 32-bit virtual address space with interpreter stacks.
+if [ "$XBPS_WORDSIZE" = "32" ]; then
+	export RUST_TEST_THREADS=1
+fi
+
+post_patch() {
+	# Guile and Rust may use different Unicode versions. Use a stable
+	# ASCII range for aggregate checks; keep individual Unicode tests.
+	vsed -i crates/scheme/tests/guile/strings.scm \
+		-e 's/#x1FFFF/#x7F/g' -e 's/#x2FFFF/#x7F/g'
+	vsed -i crates/scheme/tests/guile/strings.expected \
+		-e 's/^8471948966 8477050327 8471810610 /7296 8960 7296 /' \
+		-e 's/^126817 660 24 1377 1567 /52 10 6 26 26 /'
+
+	if [ "$XBPS_WORDSIZE" = "32" ]; then
+		# Adapt reference bounds and boundary input to 32-bit usize.
+		local test
+		for test in balloon grobs-geometry layout-groups slurs-ties; do
+			vsed -i "crates/lilytub/tests/ly/$test.expected" \
+				-e 's/18446744073709551615/4294967295/g'
+		done
+		# Only grobs-geometry tests the overflow boundary.
+		vsed -i crates/lilytub/tests/ly/grobs-geometry.expected \
+			-e 's/18446744073709551616/4294967296/g'
+		vsed -i crates/lilytub/tests/ly/grobs-geometry.scm \
+			-e 's/18446744073709551615/4294967295/g' \
+			-e 's/18446744073709551616/4294967296/g'
+		# Column stencils render usize::MAX as text, changing glyph
+		# geometry. Exercise the calls but omit those three comparisons.
+		vsed -i crates/lilytub/tests/ly/line-interface.scm \
+			-e 's/(t \((show (ly:paper-column::print [cde]))\))/\1/'
+		vsed -i crates/lilytub/tests/ly/line-interface.expected \
+			-e '/18446744073709551615/d'
+	fi
+	if [ "$build_option_studio" ]; then
+		# Share the main package data instead of embedding it.
+		vsed -i studio/src-tauri/Cargo.toml \
+			-e 's/, features = \["embedded-data"\]//'
+	fi
+}
+
+post_build() {
+	if [ "$build_option_studio" ]; then
+		# Void does not ship the WASM stdlib in the default rust build.
+		env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS \
+			RUSTC_BOOTSTRAP=1 \
+			CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER=wasm-ld \
+			/usr/bin/cargo build --locked \
+			-Z build-std=std,panic_abort \
+			--profile wasm --target wasm32-unknown-unknown \
+			-p lilytub-playground-audio
+		(cd playground && npm ci --ignore-scripts)
+		(cd studio && npm ci --ignore-scripts)
+		node studio/build.mjs
+		cargo auditable build --release --locked \
+			--target "${RUST_TARGET}" \
+			--target-dir target/studio \
+			--manifest-path studio/src-tauri/Cargo.toml \
+			--features tauri/custom-protocol
+	fi
+}
+
+post_check() {
+	if [ "$build_option_studio" ]; then
+		cargo auditable test --release --locked \
+			--target "${RUST_TARGET}" \
+			--target-dir target/studio \
+			--manifest-path studio/src-tauri/Cargo.toml \
+			--features tauri/custom-protocol
+	fi
+}
+
+do_install() {
+	vbin target/${RUST_TARGET}/release/lilytub
+	vbin target/${RUST_TARGET}/release/lilytub-scheme
+	vmkdir usr/share/lilytub
+	cp -r crates/lilytub/data/. "${DESTDIR}/usr/share/lilytub/"
+	find "${DESTDIR}/usr/share/lilytub" -name GNUmakefile -delete
+	vdoc README.md
+	vdoc AUTHORS.md
+	vlicense LICENSE
+	vlicense NOTICE.md
+	vlicense crates/lilytub/LICENSE-LLVM.txt
+	vdoc "$FILESDIR/README.voidlinux"
+	if [ "$build_option_studio" ]; then
+		vbin target/studio/${RUST_TARGET}/release/lilytub-studio
+		vinstall "$FILESDIR/lilytub-studio.desktop" 644 \
+			usr/share/applications
+		vinstall "$FILESDIR/lilytub-studio.xml" 644 \
+			usr/share/mime/packages
+		for size in 32 128; do
+			vinstall "studio/src-tauri/icons/${size}x${size}.png" \
+				644 \
+				"usr/share/icons/hicolor/${size}x${size}/apps" \
+				lilytub-studio.png
+		done
+		vinstall studio/src-tauri/icons/128x128@2x.png 644 \
+			usr/share/icons/hicolor/256x256/apps lilytub-studio.png
+	fi
+}
+
+lilytub-studio_package() {
+	short_desc="Desktop editor for LilyPond scores using LilyTub"
+	depends="lilytub-${version}_${revision} xdg-utils"
+	pkg_install() {
+		vmove usr/bin/lilytub-studio
+		vmove usr/share/applications/lilytub-studio.desktop
+		vmove usr/share/mime/packages/lilytub-studio.xml
+		local size icon_dir=usr/share/icons/hicolor
+		for size in 32 128 256; do
+			vmove \
+			 "$icon_dir/${size}x${size}/apps/lilytub-studio.png"
+		done
+		vlicense LICENSE
+	}
+}

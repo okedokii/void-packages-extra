@@ -1,0 +1,16 @@
+--- a/crates/scheme/src/lib.rs
++++ b/crates/scheme/src/lib.rs
+@@ -155,7 +155,12 @@
+ /// Stack size of the interpreter thread.  Scheme code recurses deeply and
+ /// each Scheme call consumes several native frames.
+ #[cfg(not(target_family = "wasm"))]
+-const STACK_SIZE: usize = 2 << 30;
++const STACK_SIZE: usize = if cfg!(target_pointer_width = "32") {
++  // A 2 GiB stack can exhaust the 32-bit virtual address space.
++  256 << 20
++} else {
++  2 << 30
++};
+ 
+ /// Runs `f` with an initialised interpreter.  WebAssembly has no threads:
+ /// there `f` runs on the main stack, whose size is set at link time.

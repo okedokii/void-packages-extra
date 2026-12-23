@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LilyTub Studio
+Comment=Engrave LilyPond scores with LilyTub
+Exec=lilytub-studio %F
+Icon=lilytub-studio
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+MimeType=text/x-lilypond;
