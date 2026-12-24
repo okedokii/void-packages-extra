@@ -1,0 +1,50 @@
+# Template file for 'localsend-bin'
+pkgname=localsend-bin
+version=1.19.1
+revision=1
+archs="x86_64 aarch64"
+hostmakedepends="patchelf"
+depends="hicolor-icon-theme libglvnd xdg-user-dirs xdg-utils"
+short_desc="Share files with nearby devices over the local network"
+maintainer="okedokii <oked@proton.me>"
+license="Apache-2.0"
+homepage="https://github.com/localsend/localsend"
+changelog="https://github.com/localsend/localsend/releases"
+case "$XBPS_TARGET_MACHINE" in
+	aarch64) _arch=arm-64 ;;
+	x86_64) _arch=x86-64 ;;
+esac
+distfiles="https://github.com/localsend/localsend/releases/download/v${version}/LocalSend-${version}-linux-${_arch}.tar.gz"
+case "$XBPS_TARGET_MACHINE" in
+	aarch64)
+		checksum=1a264c9a762c039803fbf422f57a93448cc4ebf0a58a69dda87e652de6bf34d0
+		;;
+	x86_64)
+		checksum=da61fe11af4ce680082206cd8b59dcad214a960dd2336956fea04a7145b8a28e
+		;;
+esac
+noshlibprovides=yes
+
+do_install() {
+	# JNI is bundled by Flutter's Android dependencies but unused on Linux.
+	rm -f lib/libdartjni.so
+
+	local f
+	for f in lib/*_plugin.so; do
+		patchelf --set-rpath '$ORIGIN' "$f"
+	done
+
+	vinstall localsend_app 755 usr/lib/localsend
+	vcopy data usr/lib/localsend
+	vcopy lib usr/lib/localsend
+	vmkdir usr/bin
+	ln -s ../lib/localsend/localsend_app "$DESTDIR/usr/bin/localsend"
+
+	vinstall data/flutter_assets/assets/img/logo-512.png 644 \
+		usr/share/icons/hicolor/512x512/apps \
+		org.localsend.localsend_app.png
+	vinstall "$FILESDIR/org.localsend.localsend_app.desktop" 644 \
+		usr/share/applications
+	vdoc data/flutter_assets/NOTICES.Z
+	vdoc "$FILESDIR/README.voidlinux"
+}

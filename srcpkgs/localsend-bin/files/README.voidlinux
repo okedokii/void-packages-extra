@@ -1,0 +1,3 @@
+Optional dependencies:
+- xdg-desktop-portal-gtk: GTK desktop portal integration.
+- xdg-desktop-portal-kde: KDE Plasma desktop portal integration.
