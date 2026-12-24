@@ -1,0 +1,102 @@
+--- a/crates/scheme/tests/guile.rs
++++ b/crates/scheme/tests/guile.rs
+@@ -8,6 +8,67 @@
+ /// Guile's does, and Windows has no file permissions.
+ const UNIX_ONLY: &[&str] = &["permissions.scm", "pipes.scm"];
+ 
++// The final 150 lines of numeric-functions.scm exercise transcendental
++// functions on pseudo-random arguments.  On 32-bit x86, libm and x87
++// rounding can differ from the macOS arm64 reference even after the
++// Scheme test's rounding to ten significant digits.  Compare finite
++// results with a relative tolerance, preserving non-finite distinctions.
++fn numeric_parts(value: &str) -> Option<(f64, f64)> {
++  fn real(value: &str) -> Option<f64> {
++    match value {
++      "+inf.0" => Some(f64::INFINITY),
++      "-inf.0" => Some(f64::NEG_INFINITY),
++      "+nan.0" | "-nan.0" => Some(f64::NAN),
++      _ => value.parse().ok(),
++    }
++  }
++
++  if let Some(value) = value.strip_suffix('i') {
++    let (split, _) = value.char_indices().skip(1).find(|&(i, c)| {
++      matches!(c, '+' | '-') && !matches!(value.as_bytes()[i - 1], b'e' | b'E')
++    })?;
++    Some((real(&value[..split])?, real(&value[split..])?))
++  } else {
++    Some((real(value)?, 0.0))
++  }
++}
++
++fn numeric_close(expected: &str, actual: &str) -> bool {
++  if expected == actual {
++    return true;
++  }
++  let (Some((er, ei)), Some((ar, ai))) =
++    (numeric_parts(expected), numeric_parts(actual))
++  else {
++    return false;
++  };
++  let scale = [er, ei].into_iter().filter(|v| v.is_finite())
++    .map(f64::abs).fold(0.0, f64::max);
++  let tolerance = 1e-7 * scale + 1e-14;
++  let close = |e: f64, a: f64| {
++    e == a || (e.is_nan() && a.is_nan())
++      || (e.is_finite() && a.is_finite() && (e - a).abs() <= tolerance)
++  };
++  close(er, ar) && close(ei, ai)
++}
++
++fn numeric_line_close(expected: &str, actual: &str) -> bool {
++  let e = expected.split_whitespace();
++  let a = actual.split_whitespace();
++  e.clone().count() == a.clone().count()
++    && e.zip(a).all(|(e, a)| numeric_close(e, a))
++}
++
++#[test]
++fn numeric_tolerance() {
++  assert!(numeric_close("-9.753578754-1.570796315i", "-9.753578785-1.570796315i"));
++  assert!(numeric_close("1e-4-2e+3i", "1e-4-2000.00001i"));
++  assert!(!numeric_close("1.0", "1.01"));
++  assert!(!numeric_close("+inf.0", "-inf.0"));
++  assert!(!numeric_close("0.0+nan.0i", "0.0+1.0i"));
++  assert!(!numeric_line_close("1.0 2.0", "1.0"));
++}
++
+ #[test]
+ fn matches_guile() {
+   let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/guile");
+@@ -40,13 +101,28 @@
+       .expect("failed to run lilytub-scheme");
+     let actual = String::from_utf8_lossy(&output.stdout);
+     if actual != expected {
++      let expected_lines = expected.lines().count();
++      let actual_lines = actual.lines().count();
++      let numeric_tail = cfg!(target_arch = "x86")
++        && program.file_name().is_some_and(|n| n == "numeric-functions.scm")
++        && expected_lines >= 150;
+       let first_difference = expected
+         .lines()
+         .zip(actual.lines())
+-        .position(|(e, a)| e != a)
+-        .unwrap_or_else(|| {
+-          expected.lines().count().min(actual.lines().count())
++        .enumerate()
++        .position(|(i, (e, a))| {
++          e != a && !(numeric_tail && i >= expected_lines - 150
++            && numeric_line_close(e, a))
+         });
++      if numeric_tail && first_difference.is_none()
++        && expected_lines == actual_lines
++        && expected.ends_with('\n') == actual.ends_with('\n')
++        && output.status.success()
++      {
++        continue;
++      }
++      let first_difference =
++        first_difference.unwrap_or_else(|| expected_lines.min(actual_lines));
+       failures.push(format!(
+         "{}: output differs at line {}\n  expected: {}\n  actual:   {}\n  stderr: {}",
+         program.display(),

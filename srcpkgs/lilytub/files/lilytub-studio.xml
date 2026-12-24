@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-lilypond">
+    <comment>LilyPond score</comment>
+    <glob pattern="*.ly"/>
+    <glob pattern="*.ily"/>
+    <glob pattern="*.lyi"/>
+  </mime-type>
+</mime-info>

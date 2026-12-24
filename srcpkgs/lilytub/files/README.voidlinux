@@ -1,0 +1,3 @@
+Optional dependencies:
+- ghostscript: PostScript-based PDF output and embedding EPS images or
+  PostScript in PDF scores.
