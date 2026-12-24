@@ -12,5 +12,6 @@ Additional source-built packages for Void Linux.
 | [lilytub](srcpkgs/lilytub/template) | Music engraver compatible with GNU LilyPond | 0.1.17 | [Website](<https://github.com/ad-si/LilyTub>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
+| [ungoogled-chromium-bin](srcpkgs/ungoogled-chromium-bin/template) | Chromium browser without Google integration (prebuilt) | 159.0.8154.112.1 | [Website](<https://github.com/ungoogled-software/ungoogled-chromium-portablelinux>) |
 | [winbox-bin](srcpkgs/winbox-bin/template) | MikroTik RouterOS graphical management utility | 4.5 | [Website](<https://mikrotik.com/download/winbox/>) |
 | [zerotier-one](srcpkgs/zerotier-one/template) | Peer-to-peer virtual Ethernet network service | 1.16.2 | [Website](<https://www.zerotier.com/>) |
