@@ -1,0 +1,29 @@
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -332,8 +332,13 @@
+         let version = super::version();
+         assert!(version.starts_with(env!("CARGO_PKG_VERSION")), "{version}");
+         let head = std::process::Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).output().unwrap();
+-        let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+-        assert!(version.ends_with(&format!("({})", head)), "{version} is not of commit {head}");
++        if head.status.success() {
++            let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
++            assert!(version.ends_with(&format!("({})", head)), "{version} is not of commit {head}");
++        } else {
++            // Release archives have no .git directory.
++            assert_eq!(version, env!("CARGO_PKG_VERSION"));
++        }
+     }
+ 
+     #[test]
+--- a/src/editor/safe_write.rs
++++ b/src/editor/safe_write.rs
+@@ -194,7 +194,7 @@
+     /// Run [`write`] in a child process whose files may grow to `limit`
+     /// bytes at most (as a full disk or a quota would stop it), writing
+     /// `size` bytes to `path`; returns whether the write reported success.
+-    fn write_with_limit(path: &Path, size: usize, limit: u64, cache: &Path) -> bool {
++    fn write_with_limit(path: &Path, size: usize, limit: libc::rlim_t, cache: &Path) -> bool {
+         use std::os::unix::process::CommandExt;
+         let mut child = Command::new(std::env::current_exe().unwrap());
+         child

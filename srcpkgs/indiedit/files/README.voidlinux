@@ -1,0 +1,6 @@
+Optional dependencies:
+- git: Git integration.
+- gvfs: remote file access.
+- hunspell-en (or another language dictionary): spell checking.
+- clang-tools-extra: C and C++ language server (clangd).
+- gdb: native debugging.

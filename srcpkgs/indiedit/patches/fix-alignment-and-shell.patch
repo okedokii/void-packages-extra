@@ -1,0 +1,42 @@
+--- a/src/editor/disk.rs
++++ b/src/editor/disk.rs
+@@ -17,7 +17,8 @@
+ /// the old one changes the inode even when time and size match).
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct Stamp {
+-    mtime_ns: i128,
++    // Keep the full timestamp without requiring 16-byte alignment in GObjects.
++    mtime: (i64, i64),
+     size: u64,
+     inode: u64,
+     device: u64,
+@@ -29,7 +30,7 @@
+     pub fn of(path: &Path) -> Option<Stamp> {
+         let meta = std::fs::metadata(path).ok()?;
+         Some(Stamp {
+-            mtime_ns: meta.mtime() as i128 * 1_000_000_000 + meta.mtime_nsec() as i128,
++            mtime: (meta.mtime(), meta.mtime_nsec()),
+             size: meta.size(),
+             inode: meta.ino(),
+             device: meta.dev(),
+--- a/src/ui/widget_tests.rs
++++ b/src/ui/widget_tests.rs
+@@ -2814,7 +2814,8 @@
+     // the user's own shell. The command shown above the output cannot
+     // erase itself: its control characters are shown, not obeyed.
+     let sh = std::fs::canonicalize("/bin/sh").unwrap();
+-    panel.run_program("readlink /proc/$$/exe # \x1b[2K\rFAKE", tree.path());
++    // Keep the shell alive: bash may exec the last external command.
++    panel.run_program("readlink /proc/$$/exe; : # \x1b[2K\rFAKE", tree.path());
+     assert!(pump_until(|| !panel.program_running(), 3000), "program did not finish");
+     let terminal = panel.run_terminal().expect("run terminal");
+     let clipboard = gtk4::prelude::WidgetExt::clipboard(&terminal);
+@@ -2829,7 +2830,7 @@
+         3000,
+     );
+     let shown = shown.into_inner();
+-    assert!(shown.contains("$ readlink /proc/$$/exe # ^[[2K^MFAKE"), "{shown:?}");
++    assert!(shown.contains("$ readlink /proc/$$/exe; : # ^[[2K^MFAKE"), "{shown:?}");
+     assert!(shown.contains(&format!("\n{}\n", sh.display())), "not run by {}: {shown:?}", sh.display());
+     window.close();
+ }

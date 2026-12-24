@@ -1,0 +1,38 @@
+# Template file for 'indiedit'
+pkgname=indiedit
+version=0.6.5
+revision=1
+build_style=meson
+build_helper=rust
+configure_args="-Dbuildtype=release"
+hostmakedepends="cargo desktop-file-utils gettext glib-devel
+ gtk4-update-icon-cache pkg-config"
+makedepends="gtksourceview5-devel rust-std vte3-gtk4-devel"
+depends="ca-certificates"
+checkdepends="AppStream dbus dejavu-fonts-ttf git procps-ng xvfb-run"
+short_desc="High-performance GTK4 text editor"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/mattmilano/indiEdit"
+changelog="https://github.com/mattmilano/indiEdit/releases"
+distfiles="https://github.com/mattmilano/indiEdit/archive/refs/tags/v${version}.tar.gz"
+checksum=c14ea8d7d9fb60bf0d721f649a688af2688cabfa12b24efb93f62ce9e8f408ef
+
+post_patch() {
+	# Use the Void Cargo environment and avoid rebuilding during install.
+	vsed -i meson.build -e "/env: {'CARGO_HOME':/d" \
+		-e '/build_always_stale: true,/d'
+	if [ "$CROSS_BUILD" ]; then
+		vsed -i meson.build \
+			-e "s%+ rust_target +%+ '${RUST_TARGET}/' + rust_target +%"
+	fi
+}
+
+post_check() {
+	GSK_RENDERER=cairo dbus-run-session xvfb-run -a cargo test --release \
+		--locked --offline --bin indiedit --target-dir build/target
+}
+
+post_install() {
+	vdoc "$FILESDIR/README.voidlinux"
+}
