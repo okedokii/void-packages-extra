@@ -1,0 +1,5 @@
+Optional dependencies:
+- qt5-widgets or qt6-widgets: Qt integration.
+- libpipewire: PipeWire screen sharing.
+- libpulseaudio: PulseAudio sound support.
+- libva: hardware video acceleration.
