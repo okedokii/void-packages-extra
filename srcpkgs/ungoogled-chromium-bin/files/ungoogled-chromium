@@ -1,0 +1,5 @@
+#!/bin/sh
+export CHROME_WRAPPER=/usr/bin/ungoogled-chromium
+export CHROME_DESKTOP=ungoogled-chromium.desktop
+export LD_LIBRARY_PATH="/usr/lib/ungoogled-chromium${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec /usr/lib/ungoogled-chromium/chrome "$@"

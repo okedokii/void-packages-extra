@@ -1,0 +1,53 @@
+# Template file for 'ungoogled-chromium-bin'
+pkgname=ungoogled-chromium-bin
+version=159.0.8154.112.1
+revision=1
+archs="x86_64 aarch64"
+depends="desktop-file-utils gtk+3 hicolor-icon-theme xdg-utils"
+short_desc="Chromium browser without Google integration (prebuilt)"
+maintainer="okedokii <oked@proton.me>"
+license="BSD-3-Clause"
+homepage="https://github.com/ungoogled-software/ungoogled-chromium-portablelinux"
+changelog="https://github.com/ungoogled-software/ungoogled-chromium-portablelinux/releases"
+# Upstream uses the final version component as its release revision.
+_upstream_version="${version%.*}-${version##*.}"
+case "$XBPS_TARGET_MACHINE" in
+	aarch64) _arch=arm64 ;;
+	x86_64) _arch=x86_64 ;;
+esac
+distfiles="https://github.com/ungoogled-software/ungoogled-chromium-portablelinux/releases/download/${_upstream_version}/ungoogled-chromium-${_upstream_version}-${_arch}_linux.tar.xz"
+case "$XBPS_TARGET_MACHINE" in
+	aarch64)
+		checksum=e9f0e5a44392b911ab0a09c5d495cc36f937665fc0351cfdb438ed379b609b6c
+		;;
+	x86_64)
+		checksum=d80a20197637712e6d93d28803e7dc24fff72e567571284d6c6c5a5f3bceff1c
+		;;
+esac
+noshlibprovides=yes
+lib32disabled=yes
+
+# Qt shims are loaded on demand, so their dependencies are optional.
+skiprdeps="/usr/lib/ungoogled-chromium/libqt5_shim.so
+ /usr/lib/ungoogled-chromium/libqt6_shim.so"
+
+do_install() {
+	vmkdir usr/lib/ungoogled-chromium
+	local f
+	for f in chrome chrome_crashpad_handler chromedriver *.pak *.bin *.dat \
+		*.so* *.json locales; do
+		vcopy "$f" usr/lib/ungoogled-chromium
+	done
+
+	vbin "$FILESDIR/ungoogled-chromium"
+	ln -s /usr/lib/ungoogled-chromium/chromedriver \
+		"$DESTDIR/usr/bin/ungoogled-chromedriver"
+	vinstall "$FILESDIR/chromium.svg" 644 \
+		usr/share/icons/hicolor/scalable/apps ungoogled-chromium.svg
+	vinstall "$FILESDIR/ungoogled-chromium.desktop" 644 \
+		usr/share/applications
+	vlicense "$FILESDIR/LICENSE.chromium"
+	vlicense "$FILESDIR/LICENSE.ungoogled-chromium"
+	vlicense "$FILESDIR/LICENSE.portablelinux"
+	vdoc "$FILESDIR/README.voidlinux"
+}
