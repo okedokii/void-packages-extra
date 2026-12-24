@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Obsidian
+Comment=Markdown-based personal knowledge base
+Exec=obsidian %U
+Icon=obsidian
+Terminal=false
+Type=Application
+Categories=Office;
+MimeType=x-scheme-handler/obsidian;
+StartupWMClass=obsidian

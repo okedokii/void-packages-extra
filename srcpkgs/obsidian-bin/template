@@ -1,0 +1,44 @@
+# Template file for 'obsidian-bin'
+pkgname=obsidian-bin
+version=1.16.2
+revision=1
+archs="x86_64 aarch64"
+depends="desktop-file-utils hicolor-icon-theme xdg-utils"
+short_desc="Markdown-based personal knowledge base"
+maintainer="okedokii <oked@proton.me>"
+license="custom:Proprietary"
+homepage="https://obsidian.md/"
+changelog="https://obsidian.md/changelog/"
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		distfiles="https://github.com/obsidianmd/obsidian-releases/releases/download/v${version}/obsidian-${version}.tar.gz"
+		checksum=22c9fb2747ce7c960e030087cc3d6fc2a1e4402a09fdb82ec131485a348527bd
+		;;
+	aarch64)
+		distfiles="https://github.com/obsidianmd/obsidian-releases/releases/download/v${version}/obsidian-${version}-arm64.tar.gz"
+		checksum=d70c630c179119f6f8916e6bdd3ea419cadf2d910fe1d4f0626be74d32bae0b8
+		;;
+esac
+repository=nonfree
+restricted=yes
+nostrip=yes
+noshlibprovides=yes
+lib32disabled=yes
+
+do_install() {
+	vmkdir usr/lib/obsidian
+	local f
+	for f in obsidian obsidian-cli chrome-sandbox chrome_crashpad_handler \
+		*.pak *.bin *.dat *.so* *.json locales resources \
+		LICENSE.electron.txt LICENSES.chromium.html; do
+		vcopy "$f" usr/lib/obsidian
+	done
+
+	vmkdir usr/bin
+	ln -s ../lib/obsidian/obsidian "$DESTDIR/usr/bin/obsidian"
+	ln -s ../lib/obsidian/obsidian-cli "$DESTDIR/usr/bin/obsidian-cli"
+	vinstall resources/icon.png 644 usr/share/icons/hicolor/512x512/apps \
+		obsidian.png
+	vinstall "$FILESDIR/obsidian.desktop" 644 usr/share/applications
+	vlicense "$FILESDIR/LICENSE"
+}
