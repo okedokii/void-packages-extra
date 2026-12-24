@@ -1,0 +1,23 @@
+# Template file for 'minder'
+pkgname=minder
+version=3.1.0
+revision=1
+build_style=meson
+hostmakedepends="desktop-file-utils gettext glib-devel gtk4-update-icon-cache
+ libxml2 pkg-config shared-mime-info vala"
+makedepends="discount-devel granite7-devel gtksourceview5-devel json-glib-devel
+ lasem-devel libarchive-devel librsvg-devel libwebp-devel"
+depends="webp-pixbuf-loader"
+short_desc="Mind-mapping application"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later AND custom:BaKoMa"
+homepage="https://github.com/phase1geo/Minder"
+changelog="https://github.com/phase1geo/Minder/releases"
+distfiles="https://github.com/phase1geo/Minder/archive/refs/tags/${version}.tar.gz"
+checksum=e3781e210f1d96e78e715040d489299957fd292b59b8cd3deec681ccdda4e54d
+conflicts="Minder>=0"
+
+post_patch() {
+	# Upstream abfa341 removes the unused WebKit dependency.
+	vsed -i meson.build -e "/dependency('webkitgtk-6.0'),/d"
+}
