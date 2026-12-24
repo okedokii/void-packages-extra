@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=LocalSend
+Comment=Share files with nearby devices
+Exec=localsend %F
+Icon=org.localsend.localsend_app
+Terminal=false
+Type=Application
+Categories=GTK;Network;FileTransfer;
+Keywords=Sharing;LAN;Files;
+StartupNotify=true
+StartupWMClass=org.localsend.localsend_app
