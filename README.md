@@ -6,6 +6,7 @@ Additional source-built packages for Void Linux.
 
 | Package | Description | Version | Homepage |
 |---|---|---|---|
+| [ayugram-desktop](srcpkgs/ayugram-desktop/template) | Alternative Telegram desktop client with extended customization | 7.2.9 | [Website](<https://github.com/AyuGram/AyuGramDesktop>) |
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
 | [lilytub](srcpkgs/lilytub/template) | Music engraver compatible with GNU LilyPond | 0.1.17 | [Website](<https://github.com/ad-si/LilyTub>) |
