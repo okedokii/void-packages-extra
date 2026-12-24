@@ -8,6 +8,7 @@ Additional source-built packages for Void Linux.
 |---|---|---|---|
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
+| [lilytub](srcpkgs/lilytub/template) | Music engraver compatible with GNU LilyPond | 0.1.17 | [Website](<https://github.com/ad-si/LilyTub>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
 | [winbox-bin](srcpkgs/winbox-bin/template) | MikroTik RouterOS graphical management utility | 4.5 | [Website](<https://mikrotik.com/download/winbox/>) |
