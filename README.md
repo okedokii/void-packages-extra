@@ -9,6 +9,7 @@ Additional source-built packages for Void Linux.
 | [ayugram-desktop](srcpkgs/ayugram-desktop/template) | Alternative Telegram desktop client with extended customization | 7.2.9 | [Website](<https://github.com/AyuGram/AyuGramDesktop>) |
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
+| [indiedit](srcpkgs/indiedit/template) | High-performance GTK4 text editor | 0.6.5 | [Website](<https://github.com/mattmilano/indiEdit>) |
 | [lilytub](srcpkgs/lilytub/template) | Music engraver compatible with GNU LilyPond | 0.1.17 | [Website](<https://github.com/ad-si/LilyTub>) |
 | [localsend-bin](srcpkgs/localsend-bin/template) | Share files with nearby devices over the local network | 1.19.1 | [Website](<https://github.com/localsend/localsend>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
