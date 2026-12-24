@@ -1,7 +1,7 @@
 # Template file for 'obsidian-bin'
 pkgname=obsidian-bin
 version=1.16.2
-revision=1
+revision=2
 archs="x86_64 aarch64"
 depends="desktop-file-utils hicolor-icon-theme xdg-utils"
 short_desc="Markdown-based personal knowledge base"

@@ -6,5 +6,5 @@ Icon=obsidian
 Terminal=false
 Type=Application
 Categories=Office;
-MimeType=x-scheme-handler/obsidian;
-StartupWMClass=obsidian
+MimeType=application/pdf;text/markdown;application/x-obsidian-canvas;application/x-obsidian-base;x-scheme-handler/obsidian;
+StartupWMClass=md.obsidian.Obsidian
