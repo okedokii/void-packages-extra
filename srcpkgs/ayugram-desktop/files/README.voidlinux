@@ -1,0 +1,3 @@
+Optional dependencies:
+
+- libwebkit2gtk41 or libwebkitgtk60: embedded web content.

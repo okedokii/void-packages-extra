@@ -1,0 +1,67 @@
+# Template file for 'ayugram-desktop'
+pkgname=ayugram-desktop
+version=7.2.9
+revision=1
+build_style=cmake
+build_helper="qemu gir rust"
+configure_args="-DTDESKTOP_API_ID=611335
+ -DTDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c
+ -DDESKTOP_APP_DISABLE_AUTOUPDATE=ON -DDESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+ -Dtde2e_DIR=/usr/lib/cmake/Td
+ -DWaylandScanner_EXECUTABLE=/usr/bin/wayland-scanner
+ -DQT_HOST_PATH=/usr -DQSB_EXECUTABLE=/usr/lib/qt6/bin/qsb"
+hostmakedepends="cargo extra-cmake-modules glib-devel kf6-kcoreaddons pkg-config
+ protobuf python3 qt6-base qt6-declarative-host-tools qt6-shadertools
+ wayland-devel"
+makedepends="ada-devel boost-devel-minimal fmt-devel gobject-introspection
+ hunspell-devel kf6-kcoreaddons-devel libdbusmenu-glib-devel libdispatch-devel
+ libfido2-devel liblz4-devel liblzma-devel libopenal-devel libtd-devel
+ libva-devel MesaLib-devel minizip-devel pango-devel qt6-base-private-devel
+ qt6-declarative-devel qt6-qt5compat-devel qt6-svg-devel qt6-wayland-devel
+ range-v3 rapidjson rnnoise-devel rust-std tg_owt xcb-util-keysyms-devel
+ xxHash-devel"
+depends="qt6-imageformats ttf-opensans"
+short_desc="Alternative Telegram desktop client with extended customization"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later, MIT, OpenSSL"
+homepage="https://github.com/AyuGram/AyuGramDesktop"
+changelog="https://github.com/AyuGram/AyuGramDesktop/releases"
+distfiles="https://github.com/AyuGram/AyuGramDesktop/releases/download/v${version}/AyuGramDesktop-${version}-full.tar.gz
+ https://github.com/dkaraush/tlottie/archive/31f1b542f88e7b4be9a01e749920d857535fc715.tar.gz"
+checksum="ead2665a32f38277e76d3041a5b780100afa0d87b7b1440c1278c5229936a842
+ 971f7acb6d6ba3001e4487f3b32d1a6a375b75eb4ffc9ead3c0a18d2389752b9"
+# tlottie is not packaged in Void; use the commit pinned by upstream.
+skip_extraction="31f1b542f88e7b4be9a01e749920d857535fc715.tar.gz"
+
+if [ "$XBPS_WORDSIZE" -eq 32 ]; then
+	nodebug=yes
+fi
+
+if [ "$XBPS_TARGET_ENDIAN" = "be" ]; then
+	broken="Telegram networking requires little-endian architecture"
+fi
+
+post_extract() {
+	mkdir -p "$wrksrc/tlottie"
+	vsrcextract -C "$wrksrc/tlottie" "$skip_extraction"
+}
+
+pre_configure() {
+	cargo rustc --manifest-path tlottie/Cargo.toml --release --locked \
+		--lib --features c-api --crate-type staticlib \
+		--target "$RUST_TARGET" --target-dir "$wrksrc/tlottie/target"
+	local _tlottie_lib="$wrksrc/tlottie/target/$RUST_TARGET/release"
+	configure_args+="
+	 -DDESKTOP_APP_TLOTTIE_LIBRARY=$_tlottie_lib/libtlottie.a
+	 -DDESKTOP_APP_TLOTTIE_INCLUDE_DIR=$wrksrc/tlottie/include"
+
+	# Significantly decrease size of debug executable
+	CFLAGS="${CFLAGS/ -g/ -g1}"
+	CXXFLAGS="${CXXFLAGS/ -g/ -g1}"
+}
+
+post_install() {
+	vlicense LEGAL
+	vlicense "$wrksrc/tlottie/LICENSE" tlottie.LICENSE
+	vdoc "$FILESDIR/README.voidlinux"
+}
