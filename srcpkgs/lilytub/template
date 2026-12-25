@@ -1,6 +1,6 @@
 # Template file for 'lilytub'
 pkgname=lilytub
-version=0.1.17
+version=0.1.18
 revision=1
 build_style=cargo
 configure_args="--no-default-features --features lilytub/audio"
@@ -19,7 +19,7 @@ license="GPL-3.0-or-later, GPL-3.0-only, Apache-2.0 WITH LLVM-exception,
 homepage="https://github.com/ad-si/LilyTub"
 changelog="https://github.com/ad-si/LilyTub/releases"
 distfiles="https://github.com/ad-si/LilyTub/archive/refs/tags/v${version}.tar.gz"
-checksum=36b6f2d15e89096aad3d93bf9e84bb9571737c75b07bd6a7e87c2f101f697360
+checksum=97116e3e99ec3c888a78e0421375e88486edea1c238c9e555576c3506163e776
 
 build_options="studio"
 desc_option_studio="Build LilyTub Studio"
