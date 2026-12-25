@@ -1,0 +1,29 @@
+name: XBPS publication compatibility
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/publish-fixture.yml
+      - ci/publish-fixture.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test signed repository and release redirects in Void
+        run: |
+          docker run --rm --platform linux/amd64 \
+            -v "$PWD:/overlay:ro" \
+            ghcr.io/void-linux/void-glibc-full /bin/sh -eu -c '
+              xbps-install -Syu xbps
+              xbps-install -y python3 openssl
+              python3 /overlay/ci/publish-fixture.py
+            '
