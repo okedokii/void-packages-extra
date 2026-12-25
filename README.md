@@ -18,4 +18,5 @@ Additional source-built packages for Void Linux.
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
 | [ungoogled-chromium-bin](srcpkgs/ungoogled-chromium-bin/template) | Chromium browser without Google integration | 159.0.8154.112.1 | [Website](<https://github.com/ungoogled-software/ungoogled-chromium-portablelinux>) |
 | [winbox-bin](srcpkgs/winbox-bin/template) | MikroTik RouterOS graphical management utility | 4.5 | [Website](<https://mikrotik.com/download/winbox/>) |
+| [zed](srcpkgs/zed/template) | High-performance, multiplayer code editor | 1.30.2 | [Website](<https://zed.dev/>) |
 | [zerotier-one](srcpkgs/zerotier-one/template) | Peer-to-peer virtual Ethernet network service | 1.16.2 | [Website](<https://www.zerotier.com/>) |
