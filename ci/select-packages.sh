@@ -14,14 +14,17 @@ if (( ! all )); then
     git diff --name-only --no-renames -z "$base" HEAD > "$changes"
     while IFS= read -r -d '' path; do
         case "$path" in
-            # These paths are used only for maintenance or the README catalog.
+            # These paths do not change package build or packaging logic.
             # Check build still runs Validate infrastructure and Verify build.
-            # Unknown or shared CI paths must select all packages.
+            # Selection logic is covered by infrastructure tests; unknown
+            # paths or changes to shared build logic select all packages.
             .github/workflows/maintenance.yml|.github/workflows/update-readme.yml|\
             ci/auto_update.py|ci/auto_update_write.py|ci/maintenance.py|\
             ci/update-readme.py|ci/tests/test_maintenance.py|\
             ci/tests/test_auto_update_write.py|ci/tests/test_update_readme.py|\
-            ci/tests/fixtures/auto-update/*) ;;
+            ci/tests/fixtures/auto-update/*|\
+            .github/workflows/publish-fixture.yml|ci/publish-fixture.py|\
+            ci/select-packages.sh|ci/tests/test_infrastructure.py) ;;
             .github/workflows/*|ci/*) all=1 ;;
         esac
     done < "$changes"

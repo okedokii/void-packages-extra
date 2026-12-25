@@ -98,6 +98,10 @@ class SelectionTests(Workspace):
             "ci/tests/test_auto_update_write.py",
             "ci/tests/test_update_readme.py",
             "ci/tests/fixtures/auto-update/alpha/template",
+            ".github/workflows/publish-fixture.yml",
+            "ci/publish-fixture.py",
+            "ci/select-packages.sh",
+            "ci/tests/test_infrastructure.py",
         ):
             with self.subTest(path=path):
                 self.write(path, "updated")
@@ -112,6 +116,23 @@ class SelectionTests(Workspace):
         self.commit()
         self.assertEqual(self.select(base), ["alpha"])
 
+    def test_publication_and_package_change(self):
+        base = self.packages()
+        self.write(".github/workflows/publish-fixture.yml", "updated")
+        self.write("ci/publish-fixture.py", "updated")
+        self.write("ci/select-packages.sh", "updated")
+        self.write("srcpkgs/alpha/template", "pkgname=alpha\nversion=2")
+        self.commit()
+        self.assertEqual(self.select(base), ["alpha"])
+
+    def test_publication_and_build_change_select_all(self):
+        base = self.packages()
+        self.write("ci/publish-fixture.py", "updated")
+        self.write("ci/select-packages.sh", "updated")
+        self.write("ci/build-packages.sh", "updated")
+        self.commit()
+        self.assertEqual(self.select(base), ["alpha", "beta"])
+
     def test_shared_or_unknown_ci_paths_select_all(self):
         base = self.packages()
         for path in (
@@ -120,10 +141,8 @@ class SelectionTests(Workspace):
             "ci/container.sh",
             "ci/prepare.sh",
             "ci/fetch-upstream.sh",
-            "ci/select-packages.sh",
             "ci/plan-build.py",
             "ci/new-script.sh",
-            "ci/tests/test_infrastructure.py",
         ):
             with self.subTest(path=path):
                 self.write(path, "updated")
