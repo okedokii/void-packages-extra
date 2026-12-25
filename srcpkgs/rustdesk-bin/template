@@ -1,0 +1,49 @@
+# Template file for 'rustdesk-bin'
+pkgname=rustdesk-bin
+version=1.5.5
+revision=1
+# Flutter binaries for glibc; RISC-V requires incompatible libyuv/libsodium.
+archs="x86_64 aarch64"
+create_wrksrc=yes
+hostmakedepends="patchelf"
+depends="curl hicolor-icon-theme libglvnd"
+short_desc="Remote desktop application"
+maintainer="okedokii <oked@proton.me>"
+license="AGPL-3.0-only"
+homepage="https://rustdesk.com/"
+changelog="https://github.com/rustdesk/rustdesk/releases"
+case "$XBPS_TARGET_MACHINE" in
+	aarch64)
+		_arch=aarch64
+		_checksum=3d9e5f106b7844a306f6b7041075c47510693b62b3aff3b37d69edb99e5d2520
+		;;
+	x86_64)
+		_arch=x86_64
+		_checksum=351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
+		;;
+esac
+distfiles="https://github.com/rustdesk/rustdesk/releases/download/${version}/rustdesk-${version}-${_arch}.deb
+ https://raw.githubusercontent.com/rustdesk/rustdesk/${version}/LICENCE"
+checksum="${_checksum}
+ 8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
+skip_extraction="LICENCE"
+noshlibprovides=yes
+nopie_files="/usr/lib/rustdesk/rustdesk"
+
+do_install() {
+	mv usr/share/rustdesk/* usr/lib/rustdesk/
+	rmdir usr/share/rustdesk
+
+	local f
+	for f in usr/lib/rustdesk/lib/*_plugin.so; do
+		patchelf --set-rpath '$ORIGIN' "$f"
+	done
+	patchelf --remove-rpath usr/lib/rustdesk/lib/librustdesk.so
+
+	vcopy usr /
+	rm -r "${DESTDIR}/usr/lib/rustdesk/files/systemd"
+	ln -s ../lib/rustdesk/rustdesk "${DESTDIR}/usr/bin/rustdesk"
+	vsv rustdesk
+	vlicense "${XBPS_SRCDISTDIR}/${pkgname}-${version}/LICENCE"
+	vdoc "$FILESDIR/README.voidlinux"
+}

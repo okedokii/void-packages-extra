@@ -1,0 +1,10 @@
+Optional dependencies:
+- elogind: login session detection for unattended access.
+- gstreamer1-pipewire: Wayland screen capture.
+- libayatana-appindicator: system tray integration.
+- libva: hardware-accelerated video.
+- xdg-utils: screen locking.
+- xdotool: X11 mouse and window control.
+
+The rustdesk service is managed through runit rather than the systemd-specific
+service controls in RustDesk. Enable it only if unattended access is needed.
