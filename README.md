@@ -14,6 +14,7 @@ Additional source-built packages for Void Linux.
 | [localsend-bin](srcpkgs/localsend-bin/template) | Share files with nearby devices over the local network | 1.19.1 | [Website](<https://github.com/localsend/localsend>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
 | [obsidian-bin](srcpkgs/obsidian-bin/template) | Markdown-based personal knowledge base | 1.16.2 | [Website](<https://obsidian.md/>) |
+| [rustdesk-bin](srcpkgs/rustdesk-bin/template) | Remote desktop application | 1.5.5 | [Website](<https://rustdesk.com/>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
 | [ungoogled-chromium-bin](srcpkgs/ungoogled-chromium-bin/template) | Chromium browser without Google integration | 159.0.8154.112.1 | [Website](<https://github.com/ungoogled-software/ungoogled-chromium-portablelinux>) |
 | [winbox-bin](srcpkgs/winbox-bin/template) | MikroTik RouterOS graphical management utility | 4.5 | [Website](<https://mikrotik.com/download/winbox/>) |
