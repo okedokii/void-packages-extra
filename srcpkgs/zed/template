@@ -1,0 +1,84 @@
+# Template file for 'zed'
+pkgname=zed
+version=1.30.2
+revision=1
+# Upstream WebRTC libraries are built for glibc on 64-bit targets.
+archs="x86_64 aarch64"
+build_style=cargo
+make_build_args="-p zed -p cli"
+# GPUI debug selectors are unavailable in release builds.
+make_check_args="-p zed -p cli --
+ --skip watcher_debug::tests::tabs_separate_rows_and_keep_footer_visible"
+hostmakedepends="cargo-about clang cmake gettext git
+ ${CROSS_BUILD:+libzstd-devel} lld perl pkg-config protobuf"
+makedepends="alsa-lib-devel elfutils-devel fontconfig-devel glib-devel
+ libglvnd-devel libva-devel libxkbcommon-devel libzstd-devel openssl-devel
+ pipewire-devel sqlite-devel vulkan-loader-devel wayland-devel"
+depends="git vulkan-loader xdg-desktop-portal"
+short_desc="High-performance, multiplayer code editor"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later AND Apache-2.0"
+homepage="https://zed.dev/"
+changelog="https://github.com/zed-industries/zed/releases"
+distfiles="https://github.com/zed-industries/zed/archive/refs/tags/v${version}.tar.gz"
+checksum=4278dd5692451d7a6227439cb353edf261803f3a45716f794eec0bf36f3928c4
+
+# Pin the WebRTC archive used by the locked livekit-rust-sdks revision.
+case "$XBPS_TARGET_MACHINE" in
+	x86_64)
+		_webrtc_arch=x64
+		distfiles+=" https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-linux-x64-release.zip"
+		checksum+=" 23dd88d485b85e709b3fa37d7afed5ca7a3dd05febd3d9383ebeb793bcd1039e"
+		;;
+	aarch64)
+		_webrtc_arch=arm64
+		distfiles+=" https://github.com/zed-industries/livekit-rust-sdks/releases/download/webrtc-0001d84-4/webrtc-linux-arm64-release.zip"
+		checksum+=" 6165d7587fd1f65b1e474e6db213cdf6462237dfef8d397b53db854d2181d6d8"
+		;;
+esac
+skip_extraction="webrtc-linux-${_webrtc_arch}-release.zip"
+_webrtc_dir="linux-${_webrtc_arch}-release"
+export LK_CUSTOM_WEBRTC="${XBPS_BUILDDIR}/zed-${version}/${_webrtc_dir}"
+export RELEASE_VERSION="${version}"
+export ZED_UPDATE_EXPLANATION="Updates are managed by XBPS."
+export ZED_BUNDLE=true
+
+if [ "$CROSS_BUILD" ]; then
+	# Host procedural macros must link against host libraries.
+	export HOST_PKG_CONFIG=/usr/bin/pkg-config
+fi
+
+post_extract() {
+	vsrcextract --no-strip-components -C "$wrksrc" "$skip_extraction"
+}
+
+pre_build() {
+	# Avoid the ZFS event daemon's executable name.
+	vsed -i 's|../bin/zed"|../bin/zeditor"|' crates/util/src/util.rs
+	# Use the packaged cargo-about instead of installing another copy.
+	vsed -i '/^if ! cargo about --version/,/^fi$/d' script/generate-licenses
+	vsed -i -e '/^no-clearly-defined =/d' \
+	 -e '/^\[procinfo\.clarify\]/,/^$/d' \
+	 -e '/^\[webpki\.clarify\]/,/^$/d' script/licenses/zed-licenses.toml
+	cargo fetch --locked --target "${RUST_TARGET}"
+	script/generate-licenses
+	if [ "$CROSS_BUILD" ]; then
+		# cc-rs combines generic and host-specific flags.
+		export TARGET_CFLAGS="$CFLAGS" TARGET_CXXFLAGS="$CXXFLAGS"
+		unset CFLAGS CXXFLAGS
+	fi
+}
+
+do_install() {
+	vbin "target/${RUST_TARGET}/release/cli" zeditor
+	vinstall "target/${RUST_TARGET}/release/zed" 755 usr/libexec zed-editor
+	APP_NAME=Zed APP_CLI=zeditor APP_ICON=zed APP_ARGS=%U \
+	 DO_STARTUP_NOTIFY=true envsubst < crates/zed/resources/zed.desktop.in \
+	 > dev.zed.Zed.desktop
+	vinstall dev.zed.Zed.desktop 644 usr/share/applications
+	vinstall crates/zed/resources/app-icon.png 644 \
+	 usr/share/icons/hicolor/512x512/apps zed.png
+	vinstall crates/zed/resources/app-icon@2x.png 644 \
+	 usr/share/icons/hicolor/1024x1024/apps zed.png
+	vlicense assets/licenses.md
+}
