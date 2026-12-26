@@ -100,6 +100,9 @@ class SelectionTests(Workspace):
             "ci/tests/fixtures/auto-update/alpha/template",
             ".github/workflows/publish-fixture.yml",
             "ci/publish-fixture.py",
+            ".github/workflows/publish.yml",
+            "ci/publish.py",
+            "ci/tests/test_publish.py",
             "ci/select-packages.sh",
             "ci/tests/test_infrastructure.py",
         ):
@@ -175,6 +178,7 @@ if "show" in args:
     if os.getenv("SHOW_FAIL"): sys.exit(2)
     pkg = args[-1]
     print(f"pkgname: {pkg}\\nversion: 1.0\\nrevision: 1")
+    if os.getenv("SOURCE_ONLY") and pkg != "alpha": sys.exit(2)
     print(os.getenv("META", ""))
 elif "sort-dependencies" in args:
     if os.getenv("SORT_FAIL"): sys.exit(2)
@@ -198,7 +202,8 @@ else:
         self.env.update(env)
         return self.run_cmd("bash", str(CI / "build-packages.sh"),
                             host, arch, "1" if host == arch else "0",
-                            "templates", check=False)
+                            "templates", *(["publication.tsv"] if self.env.get("PUBLICATION") else []),
+                            check=False)
 
     def ok(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -209,6 +214,50 @@ else:
 
     def test_noarch_and_subpackage(self):
         self.ok(self.build(META="subpackages: alpha-devel", SUBS="alpha-devel", SUFFIX="noarch"))
+
+    def test_publication_manifest(self):
+        self.ok(self.build(PUBLICATION="1", META="subpackages: alpha-devel",
+                           SUBS="alpha-devel", SOURCE_ONLY="1"))
+        result = (self.root / "publication.tsv").read_text().splitlines()
+        self.assertEqual(result[0], "alpha\tbuilt\t-\t-")
+        self.assertEqual(len(result), 3)
+        self.assertIn("alpha-1.0_1.x86_64.xbps", result[1])
+        self.assertIn("alpha-devel-1.0_1.x86_64.xbps", result[2])
+
+    def test_restricted_publication_manifest(self):
+        self.ok(self.build(PUBLICATION="1", META="restricted: yes"))
+        self.assertEqual((self.root / "publication.tsv").read_text(),
+                         "alpha\trestricted\t-\t-\n")
+        self.assertTrue((self.root / "called").exists())
+
+    def test_publication_excludes_restricted_source_and_its_subpackages(self):
+        self.write("hostdir/binpkgs/dependency-1.0_1.x86_64.xbps", "dependency")
+        self.ok(self.build(PUBLICATION="1",
+                           META="subpackages: alpha-devel\nrestricted: yes",
+                           SUBS="alpha-devel", SOURCE_ONLY="1"))
+        result = (self.root / "publication.tsv").read_text().splitlines()
+        self.assertEqual(result, ["alpha\trestricted\t-\t-"])
+
+    def test_publication_excludes_dependencies(self):
+        self.write("hostdir/binpkgs/dependency-1.0_1.x86_64.xbps", "dependency")
+        self.ok(self.build(PUBLICATION="1", SOURCE_ONLY="1"))
+        result = (self.root / "publication.tsv").read_text().splitlines()
+        self.assertEqual(len(result), 2)
+        self.assertIn("alpha-1.0_1.x86_64.xbps", result[1])
+        self.assertNotIn("dependency", "\n".join(result))
+
+    def test_publication_rejects_ambiguous_binary(self):
+        self.write("hostdir/binpkgs/nonfree/alpha-1.0_1.x86_64.xbps", "duplicate")
+        result = self.build(PUBLICATION="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Ambiguous publication package", result.stderr)
+
+
+    def test_unsupported_publication_manifest(self):
+        self.ok(self.build(PUBLICATION="1", META="archs: i686"))
+        self.assertEqual((self.root / "publication.tsv").read_text(),
+                         "alpha\tunsupported\t-\t-\n")
+        self.assertFalse((self.root / "called").exists())
 
     def test_unsupported(self):
         self.ok(self.build(arch="aarch64", META="archs: x86_64"))

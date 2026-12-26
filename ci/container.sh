@@ -44,5 +44,13 @@ fi
 
 sudo -Eu builder common/travis/set_mirror.sh
 sudo -Eu builder common/travis/prepare.sh
-sudo -Eu builder bash /overlay/ci/build-packages.sh "$BOOTSTRAP" "$ARCH" "$TEST"
-bash /overlay/ci/collect.sh
+if [ "$ARCH" = x86_64 ]; then
+    sudo -Eu builder bash /overlay/ci/build-packages.sh \
+        "$BOOTSTRAP" "$ARCH" "$TEST" /tmp/templates /tmp/publication.tsv
+    bash /overlay/ci/collect.sh
+    cp /tmp/publication.tsv /out/
+else
+    sudo -Eu builder bash /overlay/ci/build-packages.sh \
+        "$BOOTSTRAP" "$ARCH" "$TEST"
+    bash /overlay/ci/collect.sh
+fi

@@ -122,10 +122,13 @@ jobs:
             -w /overlay -e ARCH -e BOOTSTRAP -e TEST -e PACKAGES -e UPSTREAM_REVISION \
             ghcr.io/void-linux/void-${{ matrix.config.libc }}-full \
             /bin/sh /overlay/ci/container.sh build
+      - name: Record x86_64 publication manifest
+        if: matrix.config.arch == 'x86_64'
+        run: python3 ci/publish.py manifest artifacts
       - name: Check for built packages
         id: artifacts
         run: |
-          if compgen -G 'artifacts/*.xbps' > /dev/null; then
+          if compgen -G 'artifacts/*.xbps' > /dev/null || test -s artifacts/publication.json; then
             echo "has_packages=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v4
