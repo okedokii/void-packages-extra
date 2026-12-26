@@ -24,6 +24,7 @@ if (( ! all )); then
             ci/tests/test_auto_update_write.py|ci/tests/test_update_readme.py|\
             ci/tests/fixtures/auto-update/*|\
             .github/workflows/publish-fixture.yml|ci/publish-fixture.py|\
+            .github/workflows/publish.yml|ci/publish.py|ci/tests/test_publish.py|\
             ci/select-packages.sh|ci/tests/test_infrastructure.py) ;;
             .github/workflows/*|ci/*) all=1 ;;
         esac
