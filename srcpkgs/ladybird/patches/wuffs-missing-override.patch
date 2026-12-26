@@ -1,0 +1,35 @@
+--- a/Meta/CMake/vcpkg/overlay-ports/wuffs/portfile.cmake
++++ b/Meta/CMake/vcpkg/overlay-ports/wuffs/portfile.cmake
+@@ -7,6 +7,7 @@
+     REF "v${VERSION}"
+     SHA512 5c646fdc8aa61c504ca5569e4c644924ae6b5340b95f4a30eb700fc08a1f006c3e81031fec405eaa08e5ac5c2699cbf88d7e54a193fee0759f044e42ba8334eb
+     HEAD_REF main
++    PATCHES fix-missing-override.patch
+ )
+ 
+ file(INSTALL "${SOURCE_PATH}/release/c/wuffs-v0.3.c" DESTINATION "${CURRENT_PACKAGES_DIR}/include/wuffs")
+--- /dev/null
++++ b/Meta/CMake/vcpkg/overlay-ports/wuffs/fix-missing-override.patch
+@@ -0,0 +1,22 @@
++--- a/release/c/wuffs-v0.3.c
+++++ b/release/c/wuffs-v0.3.c
++@@ -10845,7 +10845,7 @@
++  public:
++   FileInput(FILE* f);
++ 
++-  virtual std::string CopyIn(IOBuffer* dst);
+++  virtual std::string CopyIn(IOBuffer* dst) override;
++ 
++  private:
++   FILE* m_f;
++@@ -10865,8 +10865,8 @@
++   MemoryInput(const char* ptr, size_t len);
++   MemoryInput(const uint8_t* ptr, size_t len);
++ 
++-  virtual IOBuffer* BringsItsOwnIOBuffer();
++-  virtual std::string CopyIn(IOBuffer* dst);
+++  virtual IOBuffer* BringsItsOwnIOBuffer() override;
+++  virtual std::string CopyIn(IOBuffer* dst) override;
++ 
++  private:
++   IOBuffer m_io;

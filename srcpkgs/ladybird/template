@@ -1,0 +1,89 @@
+# Template file for 'ladybird'
+pkgname=ladybird
+version=2026.52.0
+revision=1
+archs="x86_64* aarch64* riscv64*"
+build_style=cmake
+build_helper=rust
+configure_args="-DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
+ -DCMAKE_INSTALL_PREFIX=/opt/ladybird -DENABLE_INSTALL_HEADERS=OFF
+ -DLADYBIRD_BASELINE_CPU_TARGET=ON -DLADYBIRD_ENABLE_UPDATE_CHECK=OFF
+ -DLADYBIRD_VERSION=${version} -DLADYBIRD_VCPKG_TYPE=distribution"
+hostmakedepends="autoconf-archive automake cargo clang cmake curl git glslang
+ gperf libtool lld nasm patchelf perl pkg-config python3 tar unzip zip"
+makedepends="libva-devel ncurses-devel pipewire-devel pulseaudio-devel
+ qt6-position-devel"
+depends="ca-certificates liberation-fonts-ttf"
+short_desc="Independent web browser with its own web engine"
+maintainer="okedokii <oked@proton.me>"
+license="BSD-2-Clause"
+homepage="https://ladybird.org"
+changelog="https://github.com/LadybirdBrowser/ladybird/releases"
+distfiles="https://github.com/LadybirdBrowser/ladybird/archive/refs/tags/${version}.tar.gz
+ https://raw.githubusercontent.com/chromium/chromium/1fad90b6937e4cdab096e8bb9fc93f425771a590/net/http/transport_security_state_static.json"
+checksum="acc29fe79d86ec21d0ad8276922c2c4b9f31f68ed26ac54404d488653ac87be8
+ c4253b92e85ef5779d08a1cc76f265efeb66060e1fe1cced690de13a139a12db"
+nocross=yes
+skip_extraction="transport_security_state_static.json"
+noshlibprovides=yes
+
+export CARGO_NET_OFFLINE=true
+
+if [ -z "$XBPS_CHECK_PKGS" ]; then
+	configure_args+=" -DBUILD_TESTING=OFF"
+fi
+
+post_patch() {
+	# Rust renamed Atomic*::fetch_update to try_update.
+	grep -rlZ -F --include='*.rs' '.fetch_update(' AK Libraries Services |
+		xargs -0r sed -i 's/\.fetch_update(/.try_update(/g'
+	# GitHub's source archive omits the upstream revision file.
+	echo 839165a3e293f736395ac4268ce3c5ea1f489e99 > REVISION
+	vsed -i Meta/CMake/rust_crate.cmake \
+		-e 's/^                rustc$/& --locked/' \
+		-e 's/"${RUST_CARGO}" test --lib/& --locked/'
+	vsed -i Tests/CMakeLists.txt -e 's/"${RUST_CARGO}" test/& --locked/'
+}
+
+pre_configure() {
+	# The pinned vcpkg ports supply Skia, ANGLE and Ladybird's FFmpeg fork.
+	export CC=clang CXX=clang++
+	export VCPKG_ROOT="$wrksrc/Build/vcpkg-distribution"
+	export VCPKG_FORCE_SYSTEM_BINARIES=1
+	export VCPKG_MAX_CONCURRENCY="$XBPS_MAKEJOBS"
+	local baseline srcdir="$XBPS_SRCDISTDIR/$pkgname-$version"
+	baseline=$(python3 -c \
+		'import json; print(json.load(open("vcpkg.json"))
+		["builtin-baseline"])')
+	if [ ! -d "$VCPKG_ROOT/.git" ]; then
+		git clone --filter=blob:none --no-checkout \
+			https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+	fi
+	git -C "$VCPKG_ROOT" checkout --detach "$baseline"
+	case "$XBPS_TARGET_MACHINE" in
+		*-musl)
+			"$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics -musl
+			;;
+		*) "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics ;;
+	esac
+
+	install -Dm644 \
+		"$srcdir/transport_security_state_static.json" \
+		Build/caches/HSTSPreload/transport_security_state_static.json
+	CARGO_NET_OFFLINE=false cargo fetch --locked
+	CARGO_NET_OFFLINE=false cargo fetch --locked \
+		--manifest-path Libraries/LibJS/Flap/Cargo.toml
+}
+
+pre_check() {
+	export LADYBIRD_SOURCE_DIR="$wrksrc" QT_QPA_PLATFORM=offscreen
+}
+
+do_install() {
+	# Install only the browser and its system integration.
+	DESTDIR="$DESTDIR" cmake --install build --component ladybird_Runtime
+	DESTDIR="$DESTDIR" cmake --install build \
+		--component ladybird_SystemIntegration
+	vlicense LICENSE
+	vdoc "$FILESDIR/README.voidlinux"
+}

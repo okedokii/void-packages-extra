@@ -1,0 +1,4 @@
+Optional dependencies:
+- libavcodec: additional media codecs.
+- libva: hardware-accelerated video decoding.
+- qt6-wayland-client: native Wayland platform support.
