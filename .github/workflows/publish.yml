@@ -1,34 +1,112 @@
-name: Validate XBPS publication input
+name: Publish XBPS repository
 
 on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Successful full build run ID from the current main
+        description: Accepted full-matrix main build run ID
         required: true
         type: string
+      publish:
+        description: Publish a signed snapshot (unchecked = validation only)
+        type: boolean
+        default: false
+      runtime_accepted:
+        description: I have accepted runtime tests for this exact build run
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
+
+concurrency:
+  group: xbps-publication
+  cancel-in-progress: false
 
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      manifest_digest: ${{ steps.prepare.outputs.manifest_digest }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Validate requested operation
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          RUNTIME_ACCEPTED: ${{ inputs.runtime_accepted }}
+        run: |
+          if [ "$PUBLISH" = true ]; then test "$RUNTIME_ACCEPTED" = true; fi
       - name: Validate trusted x86_64 build and extract admissible packages
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build_run }}
-        run: python3 ci/publish.py prepare "$BUILD_RUN" publication-input
+        run: |
+          python3 publication/release.py prepare "$BUILD_RUN" publication-input
+          digest=$(sha256sum publication-input/publication.json | cut -d' ' -f1)
+          echo "Accepted manifest SHA256: $digest"
+          echo "manifest_digest=$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: publication-input-x86_64
           path: publication-input/
           retention-days: 1
           if-no-files-found: error
+
+  publish:
+    needs: prepare
+    if: github.ref == 'refs/heads/main' && inputs.publish && inputs.runtime_accepted
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: xbps-publication
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: publication-input-x86_64
+          path: publication-input
+      - name: Stage verified snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST_DIGEST: ${{ needs.prepare.outputs.manifest_digest }}
+          XBPS_PREVIOUS_PUBLIC_KEY_SHA256: ${{ vars.XBPS_PREVIOUS_PUBLIC_KEY_SHA256 }}
+          PUBLIC_KEY_SHA256: ${{ vars.XBPS_PUBLIC_KEY_SHA256 }}
+        run: |
+          test "$(sha256sum publication-input/publication.json | cut -d' ' -f1)" = "$MANIFEST_DIGEST"
+          python3 publication/release.py stage snapshot publication-input "$PUBLIC_KEY_SHA256"
+      - name: Obtain official Void signing tools
+        id: void
+        run: |
+          docker pull ghcr.io/void-linux/void-glibc-full
+          echo "image=$(docker image inspect --format '{{.Id}}' ghcr.io/void-linux/void-glibc-full)" >> "$GITHUB_OUTPUT"
+      - name: Sign and independently verify index and packages
+        env:
+          XBPS_SIGNING_KEY: ${{ secrets.XBPS_SIGNING_KEY }}
+          PUBLIC_KEY_SHA256: ${{ vars.XBPS_PUBLIC_KEY_SHA256 }}
+          VOID_IMAGE: ${{ steps.void.outputs.image }}
+        run: |
+          set -eu
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/xbps-key.XXXXXXXX")"
+          trap 'rm -f -- "$key"' EXIT
+          test -n "$XBPS_SIGNING_KEY"
+          printf '%s\n' "$XBPS_SIGNING_KEY" > "$key"
+          unset XBPS_SIGNING_KEY
+          python3 publication/release.py sign snapshot "$key" "$PUBLIC_KEY_SHA256" "$VOID_IMAGE"
+      - name: Publish complete release and verify public URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC_KEY_SHA256: ${{ vars.XBPS_PUBLIC_KEY_SHA256 }}
+        run: python3 publication/release.py release snapshot

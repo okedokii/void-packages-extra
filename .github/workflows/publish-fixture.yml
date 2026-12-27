@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/publish-fixture.yml
       - ci/publish-fixture.py
+      - publication/release.py
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,7 @@ jobs:
             -v "$PWD:/overlay:ro" \
             ghcr.io/void-linux/void-glibc-full /bin/sh -eu -c '
               xbps-install -Syu xbps
-              xbps-install -y python3 openssl
+              xbps-install -y python3 openssl tar zstd
               python3 /overlay/ci/publish-fixture.py
             '
+

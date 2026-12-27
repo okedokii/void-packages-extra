@@ -1,12 +1,17 @@
 """Stage 4 compatibility probe: no real packages, credentials or releases."""
 import functools
+import json
 import http.server
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 import threading
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "publication"))
+import release
 
 
 def run(*args, cwd=None, ok=True):
@@ -34,21 +39,23 @@ def package(repo, payload, name, version, arch, dependency=None):
 
 
 def index(repo, key):
-    packages = sorted(map(str, repo.glob("*.xbps")))
-    run("xbps-rindex", "-a", *packages)
-    run("xbps-rindex", "--sign", "--signedby", "Temporary fixture",
-        "--privkey", str(key), str(repo))
-    unsigned = [p for p in packages if not Path(p + ".sig2").exists()]
-    if unsigned:
-        run("xbps-rindex", "--sign-pkg", "--privkey", str(key), *unsigned)
-    assert sorted(p.name for p in repo.glob("*-repodata")) == [
-        "x86_64-repodata"
-    ]
-    assert all(Path(p + ".sig2").is_file() for p in packages)
+    directory = repo.parent
+    retained = directory / "retained"
+    public = directory / "public.pem"
+    run("openssl", "pkey", "-in", str(key), "-pubout", "-out", str(public))
+    metadata = {
+        "sources": {"fixture": {"status": "built", "packages": {
+            p.name: release.digest(p) for p in repo.glob("*.xbps")}}},
+        "retained": {"fixture": {p.name: release.digest(p)
+                                 for p in retained.glob("*.xbps")}},
+    }
+    (directory / "metadata.json").write_text(json.dumps(metadata))
+    # Exercise exactly the production index/signature and digest verification.
+    release.sign(directory, key, release.digest(public), None)
 
 
 class Redirect(http.server.SimpleHTTPRequestHandler):
-    current = "first"
+    current = "first/active"
 
     def redirect(self):
         prefix = "/releases/latest/download/"
@@ -86,9 +93,10 @@ def installed(root, name, version):
 def main(work):
     served = work / "served"
     served.mkdir()
-    first, second = served / "first", served / "second"
-    first.mkdir()
-    second.mkdir()
+    first, second = served / "first/active", served / "second/active"
+    for repo in (first, second):
+        repo.mkdir(parents=True)
+        (repo.parent / "retained").mkdir()
     key = work / "fixture.pem"
     run("openssl", "genrsa", "-out", str(key), "2048")
     main_name = "void-extra-fixture"
@@ -97,10 +105,10 @@ def main(work):
     package(first, work / "payload", main_name, "1.0", "x86_64",
             data_name + ">=1.0")
     index(first, key)
-    # Copy prior packages and signatures into the next snapshot, not its index.
-    for asset in first.iterdir():
-        if asset.name.endswith((".xbps", ".sig2")):
-            shutil.copyfile(asset, second / asset.name)
+    # Only current packages are indexed; retain the old main package after indexing.
+    for asset in first.glob("*.xbps"):
+        target = second if asset.name.startswith(data_name + "-") else second.parent / "retained"
+        shutil.copyfile(asset, target / asset.name)
     package(second, work / "payload", main_name, "2.0", "x86_64",
             data_name + ">=1.0")
     index(second, key)
@@ -117,7 +125,7 @@ def main(work):
             installed(root, data_name, "1.0")
             client(stale, repo, "-S")
             # Switch only once all second-snapshot files exist.
-            Redirect.current = "second"
+            Redirect.current = "second/active"
             client(stale, repo, main_name)
             installed(stale, main_name, "1.0")
             client(root, repo, "-Su")
@@ -133,7 +141,7 @@ def main(work):
                         main_name).exists()
 
             # An intact earlier snapshot remains independently usable.
-            Redirect.current = "first"
+            Redirect.current = "first/active"
             rollback = work / "rollback"
             client(rollback, repo, "-S", main_name)
             installed(rollback, main_name, "1.0")
@@ -154,3 +162,4 @@ def main(work):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="publish-fixture-") as directory:
         main(Path(directory))
+

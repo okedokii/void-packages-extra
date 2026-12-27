@@ -114,3 +114,177 @@ class PublicationTests(unittest.TestCase):
     def test_unsafe_zip_member(self):
         with self.assertRaises(ValueError):
             self.extract(extra="../evil")
+
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "publication"))
+import release
+from unittest.mock import patch
+import os
+import subprocess
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.old = Path.cwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, self.old)
+        self.git("init", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        for src in ("alpha", "beta"):
+            p = Path("srcpkgs") / src
+            p.mkdir(parents=True)
+            (p / "template").write_text("version=1\n")
+        Path("srcpkgs/alpha-devel").symlink_to("alpha")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL).decode().strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-m", "fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def change(self, file, value):
+        path = Path(file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value)
+        return self.commit()
+
+    def record(self, name, ver, checksum="a"):
+        return {"status": "built",
+                "packages": {f"{name}-{ver}_1.x86_64.xbps": checksum * 64}}
+
+    def test_exact_build_inputs(self):
+        head = self.change("publication/release.py", "test")
+        release.equivalent(self.base, head)
+        head = self.change("README.md", "catalog")
+        release.equivalent(self.base, head)
+        changed = self.change("srcpkgs/alpha/template", "version=2")
+        with self.assertRaises(ValueError):
+            release.equivalent(self.base, changed)
+        with self.assertRaises(ValueError):
+            release.equivalent(changed, head)
+        changed = self.change("ci/publish.py", "manifest writer change")
+        with self.assertRaises(ValueError):
+            release.equivalent(head, changed)
+
+    def test_required_coverage(self):
+        self.assertEqual(release.required_sources(None, self.base), {"alpha", "beta"})
+        head = self.change("README.md", "catalog")
+        self.assertEqual(release.required_sources(self.base, head), set())
+        head = self.change("srcpkgs/alpha/template", "changed")
+        self.assertEqual(release.required_sources(self.base, head), {"alpha"})
+        (Path("srcpkgs/alpha-devel")).unlink()
+        alias_removed = self.commit()
+        self.assertEqual(release.required_sources(head, alias_removed), {"alpha"})
+        full = self.change("ci/build-packages.sh", "build change")
+        self.assertEqual(release.required_sources(alias_removed, full), {"alpha", "beta"})
+
+    def test_first_snapshot_requires_complete_coverage(self):
+        incoming = {"sources": {"alpha": self.record("alpha", "1.0")}}
+        with self.assertRaises(ValueError):
+            release.plan(incoming, None, {"alpha", "beta"}, {"alpha", "beta"},
+                         release.owner_lookup())
+
+    def test_incremental_retention_and_restriction(self):
+        previous = {"sources": {"alpha": self.record("alpha", "1.0"),
+                               "beta": self.record("beta", "1.0")},
+                    "retained": {"alpha": self.record("alpha", "0.9")["packages"]}}
+        new = {"sources": {"alpha": self.record("alpha", "2.0", "b")}}
+        active, retained = release.plan(new, previous, {"alpha", "beta"}, {"alpha"},
+                                        release.owner_lookup())
+        self.assertEqual(active["beta"], previous["sources"]["beta"])
+        self.assertEqual(retained, {"alpha": previous["sources"]["alpha"]["packages"]})
+        new["sources"]["beta"] = {"status": "restricted", "packages": {}}
+        active, retained = release.plan(new, previous, {"alpha", "beta"}, {"alpha", "beta"},
+                                        release.owner_lookup())
+        self.assertFalse(active["beta"]["packages"])
+        self.assertNotIn("beta", retained)
+
+    def test_removed_source_or_subpackage_not_retained(self):
+        alpha = self.record("alpha", "1.0")
+        alpha["packages"].update(self.record("alpha-devel", "1.0")["packages"])
+        previous = {"sources": {"alpha": alpha, "beta": self.record("beta", "1.0")},
+                    "retained": {}}
+        Path("srcpkgs/alpha-devel").unlink()
+        new = {"sources": {"alpha": self.record("alpha", "2.0")}}
+        _, retained = release.plan(new, previous, {"alpha"}, {"alpha"},
+                                    release.owner_lookup())
+        self.assertEqual(retained, {"alpha": self.record("alpha", "1.0")["packages"]})
+
+    def test_reject_same_filename_new_hash(self):
+        previous = {"sources": {"alpha": self.record("alpha", "1.0")},
+                    "retained": {}}
+        new = {"sources": {"alpha": self.record("alpha", "1.0", "b")}}
+        with self.assertRaisesRegex(ValueError, "Immutable filename"):
+            release.plan(new, previous, {"alpha"}, {"alpha"}, release.owner_lookup())
+
+    def test_retained_filename_reuse_must_match(self):
+        previous = {"sources": {"alpha": self.record("alpha", "2.0")},
+                    "retained": {"alpha": self.record("alpha", "1.0")["packages"]}}
+        new = {"sources": {"alpha": self.record("alpha", "1.0", "b")}}
+        with self.assertRaisesRegex(ValueError, "Immutable filename"):
+            release.plan(new, previous, {"alpha"}, {"alpha"}, release.owner_lookup())
+
+    def test_release_failure_does_not_promote_incomplete_draft(self):
+        # Synthetic signed assets, no network/credentials.
+        d = self.root / "staging"
+        (d / "active").mkdir(parents=True)
+        (d / "previous.json").write_text("12")
+        file = d / "active" / release.PUBLIC_KEY
+        file.write_text("fixture")
+        metadata = {"commit": self.base, "repository": "owner/repo",
+                    "assets": {file.name: release.digest(file)}, "build": {"run_id": 1}}
+        (d / "active" / release.MANIFEST).write_text(json.dumps(metadata))
+        (d / "active" / release.SIGNATURE).write_text("fixture")
+        with patch.object(release, "verify_signature"), patch.object(release.gate, "assert_main"), \
+             patch.object(release, "latest", return_value={"id": 12}), \
+             patch.object(release, "gh_write", return_value={"id": 13, "draft": True,
+                                                             "tag_name": "xbps-42-1"}) as write, \
+             patch.object(release, "run", side_effect=ValueError("upload failure")), \
+             patch.dict(os.environ, {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1",
+                                     "PUBLIC_KEY_SHA256": release.digest(file)}):
+            with self.assertRaisesRegex(ValueError, "upload failure"):
+                release.release("owner/repo", self.base, d)
+        self.assertEqual(write.call_count, 1)
+        self.assertEqual(write.call_args.args[1], "POST")
+
+    def test_publication_changes_skip_package_rebuild(self):
+        for path in ("publication/release.py", "publication/README.md",
+                     ".github/workflows/publish.yml", ".github/workflows/publish-fixture.yml",
+                     "ci/publish-fixture.py", "ci/tests/test_publish.py", "AGENTS.md"):
+            self.change(path, "publication change")
+        selector = Path(__file__).resolve().parents[1] / "select-packages.sh"
+        packages = subprocess.check_output(["bash", str(selector), self.base], text=True)
+        self.assertEqual(packages, "")
+
+    def test_promotion_failure_restores_previous_latest(self):
+        d = self.root / "staging"
+        (d / "active").mkdir(parents=True)
+        (d / "previous.json").write_text("12")
+        file = d / "active" / release.PUBLIC_KEY
+        file.write_text("fixture")
+        metadata = {"commit": self.base, "repository": "owner/repo",
+                    "assets": {file.name: release.digest(file)}, "build": {"run_id": 1}}
+        (d / "active" / release.MANIFEST).write_text(json.dumps(metadata))
+        (d / "active" / release.SIGNATURE).write_text("fixture")
+        draft = {"id": 13, "draft": True, "tag_name": "xbps-42-1"}
+        published = {**draft, "draft": False}
+        with patch.object(release, "verify_signature"), patch.object(release.gate, "assert_main"), \
+             patch.object(release, "verify_uploaded"), patch.object(release, "run"), \
+             patch.object(release, "latest", side_effect=[{"id": n} for n in
+                                                         (12, 12, 12, 13, 13, 12)]), \
+             patch.object(release, "gh_write", side_effect=[draft, published, published, {}]) as write, \
+             patch.object(release, "public_check", side_effect=[None, ValueError("bad latest")]), \
+             patch.dict(os.environ, {"GITHUB_RUN_ID": "42", "GITHUB_RUN_ATTEMPT": "1",
+                                     "PUBLIC_KEY_SHA256": release.digest(file)}):
+            with self.assertRaisesRegex(ValueError, "bad latest"):
+                release.release("owner/repo", self.base, d)
+        self.assertEqual(write.call_args.args,
+                         ("repos/owner/repo/releases/12", "PATCH", "-f", "make_latest=true"))
