@@ -1,7 +1,7 @@
 # Template file for 'wezterm-git'
 pkgname=wezterm-git
 version=20261223
-revision=1
+revision=2
 _commit=5bd1a6af071cb65279e1bd0bd2aa2b455adb0050
 _freetype=42608f77f20749dd6ddc9e0536788eaad70ea4b5
 _libpng=f5e92d76973a7a53f517579bc95d61483bf108c0
@@ -17,8 +17,7 @@ makedepends="fontconfig-devel libgit2-1.9-devel libssh2-devel libX11-devel
  libxkbcommon-devel libzstd-devel openssl-devel sqlite-devel wayland-devel
  xcb-imdkit-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-wm-devel
  zlib-devel"
-depends="fonts-roboto-ttf noto-fonts-emoji
- wezterm-git-terminfo-${version}_${revision}"
+depends="fonts-roboto-ttf noto-fonts-emoji wezterm-git-terminfo"
 checkdepends="openssh"
 short_desc="GPU-accelerated cross-platform terminal emulator and multiplexer"
 maintainer="okedokii <oked@proton.me>"
@@ -66,18 +65,7 @@ post_patch() {
 }
 
 pre_build() {
-	# Void's xcb-imdkit.pc references an undefined exec_prefix.
-	cat > .pkg-config <<-'EOF'
-	#!/bin/sh
-	case " $* " in
-		*" xcb-imdkit "*) set -- --define-variable=exec_prefix=/usr "$@" ;;
-	esac
-	exec pkg-config "$@"
-	EOF
-	chmod +x .pkg-config
-	export PKG_CONFIG="$wrksrc/.pkg-config"
 	if [ "$CROSS_BUILD" ]; then
-		export TARGET_PKG_CONFIG="$PKG_CONFIG"
 		# cc-rs also compiles native build dependencies.
 		export TARGET_CFLAGS="$CFLAGS" TARGET_CXXFLAGS="$CXXFLAGS"
 		unset CFLAGS CXXFLAGS
@@ -85,7 +73,6 @@ pre_build() {
 }
 
 do_check() {
-	export PKG_CONFIG="$wrksrc/.pkg-config"
 	# Debug tests retain upstream's bundled test fonts and assertions.
 	cargo test --target ${RUST_TARGET} --workspace --locked
 }
