@@ -1,0 +1,16 @@
+QLineF::angleTo() returns a directed angle in [0, 360).
+A small negative difference can therefore appear as 360 degrees after
+floating point rounding on i686. Compare the shortest angular distance.
+
+--- a/src/imageproc/tests/TestHoughTransform.cpp
++++ b/src/imageproc/tests/TestHoughTransform.cpp
+@@ -108,7 +108,8 @@
+     QLineF const best_line = ht.houghToSpatial(best_hough_pos);
+ 
+     // Check angle between the detected line and the actual line.
+-    BOOST_CHECK_LE(best_line.angleTo(actual_line), 1.0);
++    double const angle = best_line.angleTo(actual_line);
++    BOOST_CHECK_LE(std::abs(std::remainder(angle, 360.0)), 1.0);
+ 
+     // Check distance to origin.
+     double const dist_to_origin = ToLineProjector(best_line).projectionDist(QPointF(0, 0));

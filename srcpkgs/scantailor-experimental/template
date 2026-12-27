@@ -1,0 +1,45 @@
+# Template file for 'scantailor-experimental'
+pkgname=scantailor-experimental
+version=1.2026.12.12
+revision=1
+build_style=cmake
+cmake_builddir=build
+configure_args="-DST_USE_QT6=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+hostmakedepends="qt6-base qt6-tools"
+makedepends="boost-devel eigen ocl-icd-devel OpenCL-CLHPP qt6-tools-devel
+ tiff-devel"
+depends="desktop-file-utils hicolor-icon-theme shared-mime-info"
+checkdepends="clinfo dejavu-fonts-ttf"
+short_desc="Interactive post-processing tool for scanned pages"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental"
+changelog="https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental/releases"
+distfiles="https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental/releases/download/${version}/scantailor-experimental-${version}.tar.xz"
+checksum=c12d9f7dec2afa0bcf9656700a04ff9d4d20792ae2afde2965e337e3568796e7
+
+do_check() {
+	local devices
+
+	# musl's fixed signal stack size can be too small on newer x86 CPUs.
+	if [ "$XBPS_TARGET_MACHINE" = x86_64-musl ]; then
+		export BOOST_TEST_USE_ALT_STACK=no
+	fi
+	devices=$(clinfo -l) || return 1
+	cd "${cmake_builddir}"
+	# OpenCL tests require an available OpenCL device.
+	if printf '%s\n' "$devices" | grep -q 'Device #'; then
+		QT_QPA_PLATFORM=offscreen ctest --output-on-failure
+	else
+		QT_QPA_PLATFORM=offscreen ctest --output-on-failure \
+			-E '^opencl_tests$'
+	fi
+}
+
+post_install() {
+	local metainfo=io.github.ImageProcessing_ElectronicPublications
+	metainfo+=.scantailor-experimental.metainfo.xml
+	vinstall "${cmake_builddir}/src/share/metainfo/${metainfo}" 644 \
+		usr/share/metainfo
+	vdoc "$FILESDIR/README.voidlinux"
+}

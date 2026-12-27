@@ -1,0 +1,34 @@
+Backport: https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental/commit/76e85b928656f2e9a604951591424df79b554aaa
+
+Tests: make the Dewarp and Qt polygon tests pass on current systems
+
+- Dewarp: POCL on a CPU gives a few pixels with an error up to 14/256.
+  The limit is now two sub-pixel steps (16/256).
+- QTBUG-48003: Qt 5 and Qt 6 still have this bug. The test marks it as
+  an expected failure, so the bug stays visible in the test log.
+
+--- a/src/acceleration/opencl/tests/TestDewarp.cpp
++++ b/src/acceleration/opencl/tests/TestDewarp.cpp
+@@ -173,8 +173,8 @@ BOOST_AUTO_TEST_CASE(test_argb)
+         // RasterDewarper subdivides each pixel into a 32x32 grid and
+         // then applies integer arithmetics on those sub-pixels.
+         // Therefore, the maximum error is 1/32 aka 8/256.
+-        // Not sure why, but we are getting slightly larger errors up to 11/256.
+-        BOOST_CHECK_LE(max_err, 11);
++        // POCL on a CPU gives a few pixels up to 14/256, so the limit is two sub-pixel steps.
++        BOOST_CHECK_LE(max_err, 16);
+ 
+     } // for (device)
+ }
+--- a/src/tests/TestQtPolygonIntersection.cpp
++++ b/src/tests/TestQtPolygonIntersection.cpp
+@@ -25,7 +25,8 @@ namespace Tests
+ 
+ BOOST_AUTO_TEST_SUITE(QtPolygonIntersectionTestSuite);
+ 
+-BOOST_AUTO_TEST_CASE(test_QTBUG_48003)
++// Qt 5 and Qt 6 still have this bug, so the test reports it as an expected failure and the test run does not fail.
++BOOST_AUTO_TEST_CASE(test_QTBUG_48003, *boost::unit_test::expected_failures(1))
+ {
+     QPolygonF p1, p2;
+ 

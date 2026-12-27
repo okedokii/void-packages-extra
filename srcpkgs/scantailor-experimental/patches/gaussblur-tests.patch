@@ -1,0 +1,53 @@
+Backport: https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental/commit/2a725d69833695824f7ac9dc80f05d75cf3ae77f
+
+Tests: accept the simple backward pass of GaussBlur
+
+Since 1.2025.01.11, the CPU GaussBlur uses simple initial values for
+the backward pass, but the OpenCL kernel keeps the exact values. Both
+GaussBlur tests failed after this change.
+
+- CPU: the RMSE of the aligned Gaussian is 0.0108, so the limit is now
+  0.015.
+- OpenCL: the test compares the OpenCL result with the CPU result only
+  at 5 sigma or more from the image edges, where both agree. Near
+  the edges, the difference must stay below 0.5.
+
+--- a/src/acceleration/opencl/tests/TestGaussBlur.cpp
++++ b/src/acceleration/opencl/tests/TestGaussBlur.cpp
+@@ -155,10 +155,23 @@ BOOST_AUTO_TEST_CASE(test_axis_aligned_gauss_blur)
+ 
+         cl::WaitForEvents(events);
+ 
++        // The CPU version uses simple initial values of the backward pass, so the results differ near the image edges.
++        int const x_margin = static_cast<int>(5.f * h_sigma);
++        int const y_margin = static_cast<int>(5.f * v_sigma);
+         bool correct = true;
+-        for (int y = 0; y < output.height() && correct; ++y)
++        float max_edge_error = 0.f;
++        for (int y = 0; y < output.height(); ++y)
+         {
+             for (int x = 0; x < output.width(); ++x)
++            {
++                max_edge_error = std::max(max_edge_error, std::abs(output(x, y) - control(x, y)));
++            }
++        }
++        // The edges differ up to 0.35 for this input, so a larger error means a broken edge.
++        BOOST_CHECK_LT(max_edge_error, 0.5f);
++        for (int y = y_margin; y < output.height() - y_margin && correct; ++y)
++        {
++            for (int x = x_margin; x < output.width() - x_margin; ++x)
+             {
+                 if (std::abs(output(x, y) - control(x, y)) > 1e-3f)
+                 {
+--- a/src/imageproc/tests/TestGaussBlur.cpp
++++ b/src/imageproc/tests/TestGaussBlur.cpp
+@@ -135,7 +135,8 @@ BOOST_AUTO_TEST_CASE(test_aligned_gaussian)
+     );
+ 
+     double rmse = calcRMSE(impulse_response, analytical_response);
+-    BOOST_CHECK_LT(rmse, 0.01);
++    // The simple initial values of the backward pass give a small error near the image edges.
++    BOOST_CHECK_LT(rmse, 0.015);
+ }
+ 
+ BOOST_AUTO_TEST_CASE(test_oriented_gaussians)
