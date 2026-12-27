@@ -1,0 +1,135 @@
+# Template file for 'wezterm-git'
+pkgname=wezterm-git
+version=20261223
+revision=1
+_commit=5bd1a6af071cb65279e1bd0bd2aa2b455adb0050
+_freetype=42608f77f20749dd6ddc9e0536788eaad70ea4b5
+_libpng=f5e92d76973a7a53f517579bc95d61483bf108c0
+_zlib=51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+_harfbuzz=33a3f8de60dcad7535f14f07d6710144548853ac
+archs="x86_64* i686* aarch64* arm*"
+build_style=cargo
+configure_args="--no-default-features
+ --features wezterm-gui/distro-defaults,wezterm-gui/wayland"
+hostmakedepends="git ${CROSS_BUILD:+libgit2-1.9-devel}
+ ncurses pkg-config python3"
+makedepends="fontconfig-devel libgit2-1.9-devel libssh2-devel libX11-devel
+ libxkbcommon-devel libzstd-devel openssl-devel sqlite-devel wayland-devel
+ xcb-imdkit-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-wm-devel
+ zlib-devel"
+depends="fonts-roboto-ttf noto-fonts-emoji
+ wezterm-git-terminfo-${version}_${revision}"
+checkdepends="openssh"
+short_desc="GPU-accelerated cross-platform terminal emulator and multiplexer"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://wezterm.org/"
+changelog="https://wezterm.org/changelog.html"
+# The stable release is outdated; pin main and its font-library submodules.
+distfiles="https://github.com/wezterm/wezterm/archive/5bd1a6af071cb65279e1bd0bd2aa2b455adb0050.tar.gz
+ https://github.com/freetype/freetype2/archive/42608f77f20749dd6ddc9e0536788eaad70ea4b5.tar.gz
+ https://github.com/glennrp/libpng/archive/f5e92d76973a7a53f517579bc95d61483bf108c0.tar.gz
+ https://github.com/madler/zlib/archive/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf.tar.gz
+ https://github.com/harfbuzz/harfbuzz/archive/33a3f8de60dcad7535f14f07d6710144548853ac.tar.gz"
+checksum="02201e399da8e8a1356ce4149556c55e32997f3b0b9c3121de7936269b71d3f3
+ 68ce87bb59ea209eb7350f41a94a27519ce16b37011b475a1e62d4abee154b66
+ 3689d30176661b821ce02c92baf801050bc3849d3428ff99c8afeb1ef4390c8c
+ d9e270d46252734aa49770fbc544125391617956266f220bd63216c834f3a522
+ 326e6c3e0fdab4e9a3df8c6daeb6251a6a8997711a58bf4f8da421195d279bf9"
+provides="wezterm-${version}_${revision}"
+conflicts="wezterm"
+skip_extraction="${_freetype}.tar.gz ${_libpng}.tar.gz ${_zlib}.tar.gz
+ ${_harfbuzz}.tar.gz"
+
+if [ "$CROSS_BUILD" ]; then
+	export HOST_PKG_CONFIG=/usr/bin/pkg-config
+fi
+
+post_extract() {
+	# The generated bindings and font tests use the pinned library revisions.
+	mkdir -p deps/freetype/{freetype2,libpng,zlib} deps/harfbuzz/harfbuzz
+	vsrcextract -C deps/freetype/freetype2 "${_freetype}.tar.gz"
+	vsrcextract -C deps/freetype/libpng "${_libpng}.tar.gz"
+	vsrcextract -C deps/freetype/zlib "${_zlib}.tar.gz"
+	vsrcextract -C deps/harfbuzz/harfbuzz "${_harfbuzz}.tar.gz"
+	printf '%s\n' "${version}-231546-${_commit:0:8}" > .tag
+}
+
+post_patch() {
+	# All submodules are extracted from verified distfiles.
+	vsed -i -e '/if !Path::new(.*\.git/,+2d' \
+		-e '/^fn git_submodule_update()/,/^}/d' \
+		deps/freetype/build.rs deps/harfbuzz/build.rs
+	# Use the packaged XIM library.
+	vsed -i '/^xcb-imdkit = {/s/}$/, features=["use-system-lib"]}/' \
+		Cargo.toml
+}
+
+pre_build() {
+	# Void's xcb-imdkit.pc references an undefined exec_prefix.
+	cat > .pkg-config <<-'EOF'
+	#!/bin/sh
+	case " $* " in
+		*" xcb-imdkit "*) set -- --define-variable=exec_prefix=/usr "$@" ;;
+	esac
+	exec pkg-config "$@"
+	EOF
+	chmod +x .pkg-config
+	export PKG_CONFIG="$wrksrc/.pkg-config"
+	if [ "$CROSS_BUILD" ]; then
+		export TARGET_PKG_CONFIG="$PKG_CONFIG"
+		# cc-rs also compiles native build dependencies.
+		export TARGET_CFLAGS="$CFLAGS" TARGET_CXXFLAGS="$CXXFLAGS"
+		unset CFLAGS CXXFLAGS
+	fi
+}
+
+do_check() {
+	export PKG_CONFIG="$wrksrc/.pkg-config"
+	# Debug tests retain upstream's bundled test fonts and assertions.
+	cargo test --target ${RUST_TARGET} --workspace --locked
+}
+
+do_install() {
+	vbin target/${RUST_TARGET}/release/wezterm
+	vbin target/${RUST_TARGET}/release/wezterm-gui
+	vbin target/${RUST_TARGET}/release/wezterm-mux-server
+	vbin target/${RUST_TARGET}/release/strip-ansi-escapes
+
+	vinstall assets/shell-integration/wezterm.sh 644 etc/profile.d \
+		org_wezfurlong_wezterm.sh
+	vinstall assets/icon/terminal.png 644 usr/share/icons/hicolor/128x128/apps \
+		org.wezfurlong.wezterm.png
+	vinstall assets/icon/wezterm-icon.svg 644 \
+		usr/share/icons/hicolor/scalable/apps org.wezfurlong.wezterm.svg
+	vinstall assets/wezterm.desktop 644 usr/share/applications \
+		org.wezfurlong.wezterm.desktop
+	vinstall assets/wezterm.appdata.xml 644 usr/share/metainfo \
+		org.wezfurlong.wezterm.appdata.xml
+	vinstall assets/wezterm-nautilus.py 644 usr/share/nautilus-python/extensions
+
+	vcompletion assets/shell-completion/bash bash
+	vcompletion assets/shell-completion/fish fish
+	vcompletion assets/shell-completion/zsh zsh
+
+	vmkdir usr/share/terminfo
+	tic -sx -o ${DESTDIR}/usr/share/terminfo termwiz/data/wezterm.terminfo
+
+	vdoc README.md
+	vlicense LICENSE.md
+	vlicense deps/freetype/freetype2/docs/FTL.TXT freetype.txt
+	vlicense deps/freetype/libpng/LICENSE libpng.txt
+	vlicense deps/freetype/zlib/LICENSE zlib.txt
+	vlicense deps/harfbuzz/harfbuzz/COPYING harfbuzz.txt
+	vlicense deps/cairo/cairo/COPYING cairo.txt
+	vlicense deps/cairo/pixman/COPYING pixman.txt
+}
+
+wezterm-git-terminfo_package() {
+	short_desc+=" - terminfo data"
+	provides="wezterm-terminfo-${version}_${revision}"
+	conflicts="wezterm-terminfo"
+	pkg_install() {
+		vmove usr/share/terminfo
+	}
+}
