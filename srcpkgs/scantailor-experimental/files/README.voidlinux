@@ -1,0 +1,2 @@
+Optional dependencies:
+- mesa-opencl: OpenCL acceleration on supported Mesa devices.
