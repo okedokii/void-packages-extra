@@ -60,6 +60,28 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate_run(jobs=self.jobs()[:-1])
 
+    def test_publication_selected_packages_full_matrix(self):
+        run = {**self.run, "event": "workflow_dispatch"}
+        jobs = self.jobs()
+        jobs[2]["name"] = "Verify selected build"
+
+        def validate(run, jobs):
+            return release.validate_publication_run(
+                run, jobs, {"id": 45}, self.repository, self.commit, 123)
+
+        self.assertEqual(validate(run, jobs), 2)
+        self.assertEqual(jobs[2]["name"], "Verify selected build")
+        with self.assertRaises(ValueError):
+            validate(self.run, jobs)
+        with self.assertRaises(ValueError):
+            validate(run, jobs[:-1])
+        with self.assertRaises(ValueError):
+            validate(run, jobs[:-1] + [jobs[-2]])
+        with self.assertRaises(ValueError):
+            validate(run, jobs[:-1] + [{**jobs[-1], "conclusion": "failure"}])
+        with self.assertRaises(ValueError):
+            validate(run, jobs[:2] + [{**jobs[2], "conclusion": "failure"}] + jobs[3:])
+
     def test_records_and_integrity(self):
         path = self.root / "publication.tsv"
         valid = f"alpha\tbuilt\t-\t-\nalpha\tpackage\t{self.filename}\t{self.hash}\nbeta\trestricted\t-\t-\n"
@@ -190,6 +212,15 @@ class SnapshotTests(unittest.TestCase):
         incoming = {"sources": {"alpha": self.record("alpha", "1.0")}}
         with self.assertRaises(ValueError):
             release.plan(incoming, None, {"alpha", "beta"}, {"alpha", "beta"},
+                         release.owner_lookup())
+
+    def test_incremental_snapshot_requires_all_changed_sources(self):
+        previous = {"sources": {"alpha": self.record("alpha", "1.0"),
+                               "beta": self.record("beta", "1.0")},
+                    "retained": {}}
+        incoming = {"sources": {"alpha": self.record("alpha", "2.0")}}
+        with self.assertRaisesRegex(ValueError, "Build lacks required source coverage"):
+            release.plan(incoming, previous, {"alpha", "beta"}, {"alpha", "beta"},
                          release.owner_lookup())
 
     def test_incremental_retention_and_restriction(self):

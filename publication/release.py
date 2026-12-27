@@ -100,6 +100,16 @@ def required_sources(previous, current):
     return {name for name, tree in current_sources.items() if old.get(name) != tree}
 
 
+def validate_publication_run(build, jobs, workflow, repo, commit, run_id):
+    # Manual package selection changes the verifier label even when every
+    # architecture ran. Keep the build-time manifest writer unchanged and
+    # delegate exact job-set, success and provenance checks to the gate.
+    if build["event"] == "workflow_dispatch":
+        jobs = [{**job, "name": "Verify build"}
+                if job["name"] == "Verify selected build" else job for job in jobs]
+    return gate.validate_run(build, jobs, workflow, repo, commit, run_id)
+
+
 def trusted_build(repo, head, run_id):
     require(os.environ["GITHUB_REF"] == "refs/heads/main" and run_id > 0,
             "Publication requires main and a build run ID")
@@ -112,7 +122,7 @@ def trusted_build(repo, head, run_id):
     attempt = build["run_attempt"]
     jobs = api(f"{prefix}/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete job listing")
-    gate.validate_run(build, jobs["jobs"], workflow, repo, commit, run_id)
+    validate_publication_run(build, jobs["jobs"], workflow, repo, commit, run_id)
     return build
 
 

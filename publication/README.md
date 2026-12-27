@@ -2,7 +2,8 @@
 
 The existing Check build workflow remains unchanged. Publication is manual, uses
 only its admissible x86_64 packages, and never executes package code. A full
-matrix must pass for the selected sources. An older main SHA is accepted only
+matrix must pass for the selected sources, including manual builds with an
+explicit package list and `architectures=all`. An older main SHA is accepted only
 when it is an ancestor and its package/build tree is identical: differences are
 limited to the explicit publication, fixture/test, and generated documentation
 paths in release.py. Current main is rechecked before promotion. The initial
@@ -38,7 +39,9 @@ cryptographic verification of release assets.
 
 1. Select the successful **Check build** run on accepted main. Run **Publish
    XBPS repository**, branch main, with its numeric `build_run`, leaving both
-   checkboxes unchecked. Validation rejects PR, partial, stale or corrupt builds.
+   checkboxes unchecked. For a manual build, select all architectures and at
+   least all sources changed since the previous snapshot. Validation rejects PR,
+   incomplete architecture matrices, stale or corrupt builds.
 2. Perform appropriate runtime acceptance on a disposable x86_64 Void system
    using the verified packages from the validation run. If needed, use
    `gh run download VALIDATION_RUN_ID -n publication-input-x86_64 -D ./accepted-packages`,
