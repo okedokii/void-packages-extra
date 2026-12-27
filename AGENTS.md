@@ -27,6 +27,7 @@
 - Keep template lines within 80 columns, counting tab stops as 8 columns. Wrap long dependency lists and shell commands using standard Void indentation and shell line continuations without changing their meaning. Allow longer lines for URLs and checksums when splitting them is impractical.
 - In template case statements, keep a single short assignment on the same line as the pattern and terminator (;;), within the 80-column limit. Use multiline branches for multiple commands or longer expressions.
 - Keep short_desc at most 72 characters, as required by the upstream Manual and xlint.
+- Declare dependencies by package name only, without version numbers or version constraints, in all dependency variables, including subpackages. Add a versioned dependency only with explicit operator approval.
 - Sort dependencies alphabetically within each dependency variable (hostmakedepends, makedepends, depends, checkdepends, and subpackage dependency lists), using case-insensitive ordering consistently.
 - Set changelog whenever an official changelog, release notes or release history is available. Prefer stable, version-independent upstream URLs. Omit changelog when no reliable upstream source exists; do not invent URLs.
 - Write full URLs in changelog and distfiles; do not use $homepage, $pkgname or other variables to abbreviate URLs. Allow ${version} in distfiles for versioned downloads.
