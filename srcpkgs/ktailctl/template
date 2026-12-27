@@ -1,0 +1,54 @@
+# Template file for 'ktailctl'
+pkgname=ktailctl
+version=0.23.1
+revision=1
+archs="aarch64* armv[567]* i686* ppc64le* riscv64* x86_64*"
+build_style=cmake
+build_helper="go qemu"
+# Upstream uses this switch to build from the supplied Go vendor archive.
+configure_args="-DKTAILCTL_FLATPAK_BUILD=ON"
+hostmakedepends="extra-cmake-modules gettext go kf6-kconfig
+ qt6-declarative-host-tools"
+makedepends="kf6-kcoreaddons-devel kf6-kdbusaddons-devel kf6-kguiaddons-devel
+ kf6-ki18n-devel kf6-kiconthemes-devel kf6-kirigami-devel
+ kf6-knotifications-devel kf6-threadweaver-devel kf6-kwindowsystem-devel
+ kirigami-addons libbreeze-icons-devel qt6-svg-devel"
+depends="kirigami-addons tailscale"
+short_desc="GUI for managing and monitoring Tailscale"
+maintainer="okedokii <oked@proton.me>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/f-koehler/KTailctl"
+changelog="https://github.com/f-koehler/KTailctl/releases"
+distfiles="https://github.com/f-koehler/KTailctl/archive/refs/tags/v${version}.tar.gz
+ https://github.com/f-koehler/KTailctl/releases/download/v${version}/ktailctl-wrapper-vendor-v${version}.tar.gz"
+checksum="915eeec301da56d70f4cc4e1b63eea0353b92998e6a330c3eafba40e24e94b51
+ cbdcb13b1438fbff47aedb14720af650827fb3d8a36a00a8d72aa3311c7cd2a9"
+skip_extraction="ktailctl-wrapper-vendor-v${version}.tar.gz"
+
+if [ "$XBPS_CHECK_PKGS" ]; then
+	configure_args+=" -DKTAILCTL_ENABLE_TESTS=ON"
+fi
+
+post_extract() {
+	vsrcextract --no-strip-components -C "$wrksrc/src/tailscale/wrapper" \
+		"ktailctl-wrapper-vendor-v${version}.tar.gz"
+}
+
+pre_build() {
+	export GOPROXY=off
+}
+
+post_install() {
+	# The Go archive is linked into the executable, not a public library.
+	rm -f "${DESTDIR}/usr/lib/libktailctl_wrapper.a"
+	cd src/tailscale/wrapper
+	local f common
+	while IFS= read -r -d '' f; do
+		for common in /usr/share/licenses/*; do
+			[ -f "$common" ] && cmp -s "$f" "$common" && continue 2
+		done
+		vinstall "$f" 644 "usr/share/licenses/$pkgname/${f%/*}"
+	done < <(find vendor -type f \( -iname 'license' -o -iname 'license.*' \
+		-o -iname 'copying*' -o -iname 'notice*' -o -iname 'patents*' \
+		-o -iname 'copyright*' \) -print0)
+}
