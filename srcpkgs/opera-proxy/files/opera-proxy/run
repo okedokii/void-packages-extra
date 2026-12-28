@@ -1,0 +1,6 @@
+#!/bin/sh
+exec 2>&1
+[ -r ./conf ] && . ./conf
+set -f
+exec chpst -u _opera_proxy:_opera_proxy opera-proxy \
+	-bind-address "${BIND_ADDRESS:-127.0.0.1:18080}" ${OPTS:-}
