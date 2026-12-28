@@ -1,0 +1,23 @@
+# Template file for 'opera-proxy'
+pkgname=opera-proxy
+version=1.35.0
+revision=1
+build_style=go
+go_import_path="github.com/Alexey71/opera-proxy"
+short_desc="Standalone Opera VPN proxy client"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://github.com/Alexey71/opera-proxy"
+changelog="https://github.com/Alexey71/opera-proxy/releases"
+distfiles="https://github.com/Alexey71/opera-proxy/archive/refs/tags/v${version}.tar.gz"
+checksum=62f30f774086c0693c2e527e768d29e91c6fee697d465d788111504f4b7ca5fd
+
+conf_files="/etc/sv/opera-proxy/conf"
+system_accounts="_opera_proxy"
+
+export CGO_ENABLED=0
+
+post_install() {
+	vlicense LICENSE
+	vsv opera-proxy
+}
