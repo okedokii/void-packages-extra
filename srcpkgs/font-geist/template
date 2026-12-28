@@ -1,0 +1,71 @@
+# Template file for 'font-geist'
+pkgname=font-geist
+version=1.10.0
+revision=1
+metapackage=yes
+depends="font-geist-mono font-geist-pixel font-geist-sans font-geist-serif"
+short_desc="Geist font collection (meta package)"
+maintainer="okedokii <oked@proton.me>"
+license="Public Domain"
+homepage="https://github.com/vercel/geist-font"
+changelog="https://github.com/vercel/geist-font/releases"
+distfiles="https://github.com/vercel/geist-font/releases/download/v${version}/geist-font-v${version}.zip"
+checksum=d1d0044f445342e257e83689207d38c0ebb027906b37f353d31ffb773af13232
+
+do_install() {
+	vmkdir usr/share/fonts/TTF/geist-sans
+	vcopy "Geist/*/*.ttf" usr/share/fonts/TTF/geist-sans
+	vmkdir usr/share/fonts/TTF/geist-mono
+	vcopy "GeistMono/*/*.ttf" usr/share/fonts/TTF/geist-mono
+	vmkdir usr/share/fonts/TTF/geist-pixel
+	vcopy "GeistPixel/*/*.ttf" usr/share/fonts/TTF/geist-pixel
+	vmkdir usr/share/fonts/TTF/geist-serif
+	vcopy "GeistSerif/*/*.ttf" usr/share/fonts/TTF/geist-serif
+}
+
+font-geist-mono_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Geist Mono monospaced typeface"
+	font_dirs="/usr/share/fonts/TTF/geist-mono"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/geist-mono
+		vlicense OFL.txt
+	}
+}
+
+font-geist-pixel_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Geist Pixel display typeface"
+	font_dirs="/usr/share/fonts/TTF/geist-pixel"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/geist-pixel
+		vlicense OFL.txt
+	}
+}
+
+font-geist-sans_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Geist Sans sans-serif typeface"
+	font_dirs="/usr/share/fonts/TTF/geist-sans"
+	provides="font:sans-serif-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/geist-sans
+		vlicense OFL.txt
+	}
+}
+
+font-geist-serif_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Geist Serif display typeface"
+	font_dirs="/usr/share/fonts/TTF/geist-serif"
+	provides="font:serif-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/geist-serif
+		vlicense OFL.txt
+	}
+}
