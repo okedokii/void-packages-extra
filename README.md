@@ -7,6 +7,7 @@ Additional source-built packages for Void Linux.
 | Package | Description | Version | Homepage |
 |---|---|---|---|
 | [ayugram-desktop](srcpkgs/ayugram-desktop/template) | Alternative Telegram desktop client with extended customization | 7.2.9 | [Website](<https://github.com/AyuGram/AyuGramDesktop>) |
+| [font-geist](srcpkgs/font-geist/template) | Geist font collection (meta package) | 1.10.0 | [Website](<https://github.com/vercel/geist-font>) |
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
 | [hex-dictation](srcpkgs/hex-dictation/template) | Local voice dictation application | 3.9.1 | [Website](<https://anoma.ly/hex>) |
 | [indiedit](srcpkgs/indiedit/template) | High-performance GTK4 text editor | 0.6.5 | [Website](<https://github.com/mattmilano/indiEdit>) |
