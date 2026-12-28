@@ -15,6 +15,7 @@ Additional source-built packages for Void Linux.
 | [localsend-bin](srcpkgs/localsend-bin/template) | Share files with nearby devices over the local network | 1.19.1 | [Website](<https://github.com/localsend/localsend>) |
 | [moose](srcpkgs/moose/template) | GTK application for chatting with local and cloud AI models | 1.0.0 | [Website](<https://moooossee.github.io/>) |
 | [obsidian-bin](srcpkgs/obsidian-bin/template) | Markdown-based personal knowledge base | 1.16.2 | [Website](<https://obsidian.md/>) |
+| [opera-proxy](srcpkgs/opera-proxy/template) | Standalone Opera VPN proxy client | 1.35.0 | [Website](<https://github.com/Alexey71/opera-proxy>) |
 | [rustdesk-bin](srcpkgs/rustdesk-bin/template) | Remote desktop application | 1.5.5 | [Website](<https://rustdesk.com/>) |
 | [scantailor-experimental](srcpkgs/scantailor-experimental/template) | Interactive post-processing tool for scanned pages | 1.2026.12.12 | [Website](<https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
