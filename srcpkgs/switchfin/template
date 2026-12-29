@@ -1,7 +1,7 @@
 # Template file for 'switchfin'
 pkgname=switchfin
 version=1.0.1
-revision=1
+revision=2
 build_style=cmake
 _borealis=485ceb18d886d36b8e6938a2fdfc0ab6ca9f716f
 _lunasvg=2970a88f0823618ba6ce75226da2de1389509054

@@ -1,0 +1,16 @@
+--- a/library/glfw/src/wl_window.c
++++ b/library/glfw/src/wl_window.c
+@@ -1715,10 +1715,10 @@
+                                 uint32_t buttonID,
+                                 uint32_t state)
+ {
++    if (!_glfw.wl.pointerSurface)
++        return;
++
+     _GLFWwindow* window = wl_surface_get_user_data(_glfw.wl.pointerSurface);
+-
+-    if (!_glfw.wl.pointerSurface)
+-        return;
+ 
+     // On weston, pressing the title bar will cause leave event and never emit
+     // enter event even though back to content area by pressing mouse button
