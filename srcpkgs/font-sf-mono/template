@@ -1,0 +1,33 @@
+# Template file for 'font-sf-mono'
+pkgname=font-sf-mono
+version=18.0d1e1
+revision=1
+hostmakedepends="7zip"
+depends="font-util"
+short_desc="Apple San Francisco monospaced typeface"
+maintainer="okedokii <oked@proton.me>"
+license="custom:Apple-SF-Mono"
+homepage="https://developer.apple.com/fonts/"
+distfiles="https://devimages-cdn.apple.com/design/resources/download/SF-Mono.dmg"
+checksum=6d4a0b78e3aacd06f913f642cead1c7db4af34ed48856d7171a2e0b55d9a7945
+repository=nonfree
+restricted=yes
+font_dirs="/usr/share/fonts/OTF/sf-mono"
+provides="font:monospace-0_1"
+
+do_extract() {
+	mkdir -p "$wrksrc"
+	cd "$wrksrc"
+	7zip x "${XBPS_SRCDISTDIR}/${pkgname}-${version}/SF-Mono.dmg"
+	7zip x "SFMonoFonts/SF Mono Fonts.pkg"
+	7zip x SFMonoFonts.pkg/Payload
+	7zip x Payload~
+}
+
+do_install() {
+	local font
+	for font in Library/Fonts/*.otf; do
+		vinstall "$font" 644 usr/share/fonts/OTF/sf-mono
+	done
+	vlicense Resources/English.lproj/License.rtf LICENSE.rtf
+}
