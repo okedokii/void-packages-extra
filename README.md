@@ -7,6 +7,7 @@ Additional source-built packages for Void Linux.
 | Package | Description | Version | Homepage |
 |---|---|---|---|
 | [ayugram-desktop](srcpkgs/ayugram-desktop/template) | Alternative Telegram desktop client with extended customization | 7.2.9 | [Website](<https://github.com/AyuGram/AyuGramDesktop>) |
+| [bcompare-bin](srcpkgs/bcompare-bin/template) | Compare, synchronize and merge files and folders | 5.2.8.33052 | [Website](<https://www.scootersoftware.com/>) |
 | [font-geist](srcpkgs/font-geist/template) | Geist font collection (meta package) | 1.10.0 | [Website](<https://github.com/vercel/geist-font>) |
 | [font-sf-mono](srcpkgs/font-sf-mono/template) | Apple San Francisco monospaced typeface | 18.0d1e1 | [Website](<https://developer.apple.com/fonts/>) |
 | [handy](srcpkgs/handy/template) | Offline speech-to-text application | 0.10.3 | [Website](<https://github.com/cjpais/Handy>) |
