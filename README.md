@@ -21,6 +21,7 @@ Additional source-built packages for Void Linux.
 | [opera-proxy](srcpkgs/opera-proxy/template) | Standalone Opera VPN proxy client | 1.35.0 | [Website](<https://github.com/Alexey71/opera-proxy>) |
 | [rustdesk-bin](srcpkgs/rustdesk-bin/template) | Remote desktop application | 1.5.5 | [Website](<https://rustdesk.com/>) |
 | [scantailor-experimental](srcpkgs/scantailor-experimental/template) | Interactive post-processing tool for scanned pages | 1.2026.12.12 | [Website](<https://github.com/ImageProcessing-ElectronicPublications/scantailor-experimental>) |
+| [switchfin](srcpkgs/switchfin/template) | Native Jellyfin client designed for controller users | 1.0.1 | [Website](<https://github.com/dragonflylee/switchfin>) |
 | [uad-ng](srcpkgs/uad-ng/template) | Remove unwanted Android apps using ADB | 1.3.1 | [Website](<https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation>) |
 | [ungoogled-chromium-bin](srcpkgs/ungoogled-chromium-bin/template) | Chromium browser without Google integration | 159.0.8154.112.1 | [Website](<https://github.com/ungoogled-software/ungoogled-chromium-portablelinux>) |
 | [wezterm-git](srcpkgs/wezterm-git/template) | GPU-accelerated cross-platform terminal emulator and multiplexer | 20261223 | [Website](<https://wezterm.org/>) |
