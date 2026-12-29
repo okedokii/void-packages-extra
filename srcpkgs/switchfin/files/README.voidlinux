@@ -1,0 +1,4 @@
+Optional dependencies:
+- libX11, libXcursor, libXext, libXi, libXinerama, libXrandr, libXrender, libXxf86vm: X11 support.
+- libdecor, libxkbcommon, wayland: Wayland support.
+- xdg-utils: opening links in external applications.
