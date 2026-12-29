@@ -1,0 +1,48 @@
+# Template file for 'switchfin'
+pkgname=switchfin
+version=1.0.1
+revision=1
+build_style=cmake
+_borealis=485ceb18d886d36b8e6938a2fdfc0ab6ca9f716f
+_lunasvg=2970a88f0823618ba6ce75226da2de1389509054
+_glfw=0a5289af91aae518b4dbf1413f563fd254b471af
+configure_args="-DPLATFORM_DESKTOP=ON -DCMAKE_INSTALL=ON -DUSE_EGL=ON
+ -DUSE_SYSTEM_FMT=ON -DUSE_SYSTEM_TINYXML2=ON -DUSE_SYSTEM_TWEENY=ON
+ -DGIT_TAG_SHORT= -DVERSION_BUILD=0"
+hostmakedepends="pkg-config wayland-devel"
+makedepends="dbus-devel fmt-devel libcurl-devel libwebp-devel
+ libXcursor-devel libXi-devel libXinerama-devel libxkbcommon-devel
+ libXrandr-devel mpv-devel tinyxml2-devel tweeny wayland-devel
+ wayland-protocols"
+depends="hicolor-icon-theme libglvnd"
+short_desc="Native Jellyfin client designed for controller users"
+maintainer="okedokii <oked@proton.me>"
+license="Apache-2.0"
+homepage="https://github.com/dragonflylee/switchfin"
+changelog="https://github.com/dragonflylee/switchfin/releases"
+distfiles="https://github.com/dragonflylee/switchfin/archive/refs/tags/${version}.tar.gz
+ https://github.com/dragonflylee/borealis/archive/${_borealis}.tar.gz
+ https://github.com/dragonflylee/lunasvg/archive/${_lunasvg}.tar.gz
+ https://github.com/dragonflylee/glfw/archive/${_glfw}.tar.gz"
+checksum="cda26a7edb1e25b18883faeab6b25b0a356c95cce305a712ece3572e7064fb81
+ 3a36c62878a4b438f1cd76837e538b82b5a027d61f03ad996c8a1f69d2ba7dd5
+ dd9dc644259fc2ab35f25e494b6e40f9c91c2b0f60a0cb29d83de5a5fae214f2
+ c3109503a6a7a2ed8b93746fff3d5fd8c813df13e584e6f28b56041b1dcca289"
+skip_extraction="${_borealis}.tar.gz ${_lunasvg}.tar.gz ${_glfw}.tar.gz"
+
+post_extract() {
+	vsrcextract -C library/borealis "${_borealis}.tar.gz"
+	vsrcextract -C library/lunasvg "${_lunasvg}.tar.gz"
+	vsrcextract -C library/glfw "${_glfw}.tar.gz"
+}
+
+pre_configure() {
+	configure_args+=" -DFETCHCONTENT_SOURCE_DIR_GLFW=$wrksrc/library/glfw"
+	vsed -i library/borealis/library/CMakeLists.txt \
+		-e 's/borealis fmt /borealis fmt::fmt /' \
+		-e 's/ tweeny yogacore/ tweeny::tweeny yogacore/'
+}
+
+post_install() {
+	vdoc "$FILESDIR/README.voidlinux"
+}
