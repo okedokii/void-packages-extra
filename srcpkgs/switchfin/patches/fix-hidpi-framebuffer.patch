@@ -1,0 +1,27 @@
+--- a/app/src/view/mpv_core.cpp
++++ b/app/src/view/mpv_core.cpp
+@@ -601,6 +601,11 @@
+         this->mpv_fbo.tex = videoContext->getFramebuffer();
+         videoContext->queueSignalFence(&readyFence);
+         videoContext->queueFlush();
++#elif defined(BOREALIS_USE_OPENGL) && defined(__GLFW__) && defined(__linux__)
++        GLFWwindow *window = glfwGetCurrentContext();
++        if (!window) return;
++        glfwGetFramebufferSize(window, &opengl_fbo.w, &opengl_fbo.h);
++        if (opengl_fbo.w <= 0 || opengl_fbo.h <= 0) return;
+ #endif
+         // 绘制视频
+         mpv_render_context_render(this->mpv_context, mpv_params);
+@@ -616,8 +621,12 @@
+         videoContext->queueWaitFence(&doneFence);
+ #elif defined(BOREALIS_USE_OPENGL)
+         glBindFramebuffer(GL_FRAMEBUFFER, default_framebuffer);
++#if defined(__GLFW__) && defined(__linux__)
++        glViewport(0, 0, opengl_fbo.w, opengl_fbo.h);
++#else
+         glViewport(0, 0, brls::Application::windowWidth, brls::Application::windowHeight);
+ #endif
++#endif
+         mpv_render_context_report_swap(this->mpv_context);
+     }
+ #endif
