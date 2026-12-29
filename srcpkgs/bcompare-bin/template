@@ -1,0 +1,99 @@
+# Template file for 'bcompare-bin'
+pkgname=bcompare-bin
+version=5.2.8.33052
+revision=1
+archs="x86_64"
+create_wrksrc=yes
+depends="bash hicolor-icon-theme qt6-network"
+short_desc="Compare, synchronize and merge files and folders"
+maintainer="okedokii <oked@proton.me>"
+license="custom:Proprietary"
+homepage="https://www.scootersoftware.com/"
+changelog="https://www.scootersoftware.com/download/v5changelog"
+distfiles="https://www.scootersoftware.com/files/bcompare-${version}_amd64.deb"
+checksum=69197868428432b61e254277ca2c627f3b03e54b8c48c655b2d30205e7f0791b
+repository=nonfree
+restricted=yes
+nostrip=yes
+noshlibprovides=yes
+lib32disabled=yes
+
+do_install() {
+	vbin usr/bin/bcompare
+	vmkdir usr/lib/beyondcompare
+	vcopy usr/lib/beyondcompare/BCompare usr/lib/beyondcompare
+	vcopy usr/lib/beyondcompare/BCompare.mad usr/lib/beyondcompare
+	vcopy "usr/lib/beyondcompare/*.so" usr/lib/beyondcompare
+	vcopy "usr/lib/beyondcompare/*.so.*" usr/lib/beyondcompare
+	vcopy "usr/lib/beyondcompare/*.sh" usr/lib/beyondcompare
+	vcopy "usr/lib/beyondcompare/*.sample" usr/lib/beyondcompare
+	vinstall usr/lib/beyondcompare/mime.types 644 usr/lib/beyondcompare
+
+	vmkdir usr/share/doc
+	vcopy usr/share/applications usr/share
+	vcopy usr/share/mime usr/share
+	vcopy usr/share/pixmaps usr/share
+	vinstall usr/share/pixmaps/bcompare.png 644 \
+		usr/share/icons/hicolor/48x48/apps
+	local size
+	for size in 16 32 128 256 512; do
+		vinstall "$FILESDIR/bcompare-${size}.png" 644 \
+			"usr/share/icons/hicolor/${size}x${size}/apps" \
+			bcompare.png
+	done
+	vcopy usr/share/doc/bcompare usr/share/doc
+	vlicense usr/share/doc/bcompare/copyright
+	vdoc "$FILESDIR/README.voidlinux"
+
+	local ext=usr/lib/beyondcompare/ext
+	vinstall "$ext/bcompare-ext-caja.amd64.so" 644 \
+		usr/lib/caja/extensions-2.0 bcompare-ext-caja.so
+	vinstall "$ext/bcompare_ext_kde6.amd64.so" 644 \
+		usr/lib/qt6/plugins/kf6/kfileitemaction bcompare_ext_kde6.so
+	vinstall "$ext/bcompare-ext-nautilus.amd64.so.ext4" 644 \
+		usr/lib/nautilus/extensions-4 bcompare-ext-nautilus.so
+	vinstall "$ext/bcompare-ext-nemo.amd64.so" 644 \
+		usr/lib/nemo/extensions-3.0 bcompare-ext-nemo.so
+	vinstall "$ext/bcompare-ext-thunarx-3.amd64.so" 644 \
+		usr/lib/thunarx-3 bcompare-ext-thunarx.so
+}
+
+bcompare-bin-caja_package() {
+	depends="bcompare-bin caja"
+	short_desc="Beyond Compare context menu integration for Caja"
+	pkg_install() {
+		vmove usr/lib/caja/extensions-2.0/bcompare-ext-caja.so
+	}
+}
+
+bcompare-bin-kde6_package() {
+	depends="bcompare-bin"
+	short_desc="Beyond Compare context menu integration for KDE 6"
+	pkg_install() {
+		vmove usr/lib/qt6/plugins/kf6/kfileitemaction
+	}
+}
+
+bcompare-bin-nautilus_package() {
+	depends="bcompare-bin nautilus"
+	short_desc="Beyond Compare context menu integration for Nautilus"
+	pkg_install() {
+		vmove usr/lib/nautilus/extensions-4/bcompare-ext-nautilus.so
+	}
+}
+
+bcompare-bin-nemo_package() {
+	depends="bcompare-bin nemo"
+	short_desc="Beyond Compare context menu integration for Nemo"
+	pkg_install() {
+		vmove usr/lib/nemo/extensions-3.0/bcompare-ext-nemo.so
+	}
+}
+
+bcompare-bin-thunar_package() {
+	depends="bcompare-bin Thunar"
+	short_desc="Beyond Compare context menu integration for Thunar"
+	pkg_install() {
+		vmove usr/lib/thunarx-3/bcompare-ext-thunarx.so
+	}
+}

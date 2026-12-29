@@ -1,0 +1,8 @@
+Optional dependencies:
+- bcompare-bin-caja: Caja context menu integration.
+- bcompare-bin-kde6: KDE Frameworks 6 file manager context menu integration.
+- bcompare-bin-nautilus: Nautilus context menu integration.
+- bcompare-bin-nemo: Nemo context menu integration.
+- bcompare-bin-thunar: Thunar context menu integration.
+- poppler-utils: PDF text comparison.
+- gvfs, gtk+3, python3-gobject: mounting remote locations.
