@@ -1,0 +1,18 @@
+--- a/crypto/fipsmodule/slhdsa/thash.cc.inc
++++ b/crypto/fipsmodule/slhdsa/thash.cc.inc
+@@ -113,10 +113,11 @@
+   uint8_t hash[SHA256_DIGEST_LENGTH];
+   SHA256_Final(hash, &sha_ctx);
+ 
+-  for (size_t i = 0; i < config->n; i++) {
+-    hmac_key[i] ^= 0x36 ^ 0x5c;
+-  }
+-  OPENSSL_memset(hmac_key + config->n, 0x5c, sizeof(hmac_key) - config->n);
++  // The entire block is already XORed with ipad, including the padding.
++  // Convert every byte to opad with a fixed, compiler-visible array bound.
++  for (uint8_t &byte : hmac_key) {
++    byte ^= 0x36 ^ 0x5c;
++  }
+ 
+   SHA256_Init(&sha_ctx);
+   SHA256_Update(&sha_ctx, hmac_key, sizeof(hmac_key));

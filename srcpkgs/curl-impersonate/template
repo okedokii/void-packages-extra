@@ -1,0 +1,119 @@
+# Template file for 'curl-impersonate'
+pkgname=curl-impersonate
+version=2.5.0
+revision=1
+_brotli_version=1.2.1
+_boringssl_commit=156c7b75ae9b8c3b3f847acf264f17594c3859fb
+_nghttp2_version=1.63.0
+_ngtcp2_version=1.20.0
+_nghttp3_version=1.15.0
+_curl_tag=curl-8_23_0
+build_style=cmake
+configure_args="-DCURL_IMPERSONATE_VERSION=${version}
+ -DCMAKE_INSTALL_LIBDIR=lib
+ -DCMAKE_INSTALL_INCLUDEDIR=include/curl-impersonate
+ -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt"
+make_build_args="-j1"
+make_build_target="curl-impersonate"
+hostmakedepends="pkg-config"
+makedepends="c-ares-devel libidn2-devel libzstd-devel zlib-devel"
+short_desc="Curl with browser TLS and HTTP fingerprints"
+maintainer="okedokii <oked@proton.me>"
+license="MIT AND curl"
+homepage="https://github.com/lexiforest/curl-impersonate"
+changelog="https://github.com/lexiforest/curl-impersonate/releases"
+distfiles="https://github.com/lexiforest/curl-impersonate/archive/refs/tags/v${version}.tar.gz
+ https://github.com/google/brotli/archive/refs/tags/v${_brotli_version}.tar.gz
+ https://github.com/google/boringssl/archive/${_boringssl_commit}.zip
+ https://github.com/nghttp2/nghttp2/releases/download/v${_nghttp2_version}/nghttp2-${_nghttp2_version}.tar.bz2
+ https://github.com/ngtcp2/ngtcp2/releases/download/v${_ngtcp2_version}/ngtcp2-${_ngtcp2_version}.tar.bz2
+ https://github.com/ngtcp2/nghttp3/releases/download/v${_nghttp3_version}/nghttp3-${_nghttp3_version}.tar.bz2
+ https://github.com/curl/curl/archive/${_curl_tag}.tar.gz"
+checksum="8f00750a7c5c5e552a43d02821c5559a9eead8e83255650365fc04e8a0caf98d
+ 98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f
+ 450e169b284697c6eafe523cb7679f4221fbe1a0993f773a566c33b188762844
+ 607b174554d22a828bc532d1d734fe0f729b5d5ed207f2f12e96a62e83f29c55
+ 871ec97ad86803cf312901b0c393b0ee70163e25a87c9b2894d1234341ce4e97
+ c6c491a52804814098e446630e6efc459afc0d3da7952ffe6cbdc0b3f99b2b62
+ d0605d5883124ef5ae64c6d2b307e1417c482b362583b57491fdf37d9a99a792"
+skip_extraction="v${_brotli_version}.tar.gz ${_boringssl_commit}.zip
+ nghttp2-${_nghttp2_version}.tar.bz2 ngtcp2-${_ngtcp2_version}.tar.bz2
+ nghttp3-${_nghttp3_version}.tar.bz2 ${_curl_tag}.tar.gz"
+
+post_extract() {
+	cat "$FILESDIR/boringssl-hmac-pad.patch" >> patches/boringssl.patch
+	cat "$FILESDIR/curl-symbols.patch" >> patches/curl.patch
+}
+
+pre_configure() {
+	configure_args+=" -DVOID_DISTDIR=$XBPS_SRCDISTDIR/$pkgname-$version"
+	configure_args+=" -DVOID_SYSTEM_PREFIX=${XBPS_CROSS_BASE}/usr"
+	configure_args+=" -DSUBJOBS=$XBPS_MAKEJOBS"
+
+	if [ "$CROSS_BUILD" ]; then
+		local processor
+		case "$XBPS_TARGET_MACHINE" in
+			i686*) processor=x86 ;;
+			arm*) processor=arm ;;
+			*) processor="${XBPS_TARGET_MACHINE%-musl}" ;;
+		esac
+		# ExternalProject must resolve both staged and target libraries.
+		cat > "$wrksrc/cross.cmake" <<-CMAKE
+		set(CMAKE_SYSTEM_NAME Linux)
+		set(CMAKE_SYSTEM_PROCESSOR $processor)
+		set(CMAKE_C_COMPILER ${XBPS_CROSS_TRIPLET}-gcc)
+		set(CMAKE_CXX_COMPILER ${XBPS_CROSS_TRIPLET}-g++)
+		set(CMAKE_FIND_ROOT_PATH "${XBPS_CROSS_BASE}/usr;${XBPS_CROSS_BASE}")
+		set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+		set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
+		set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)
+		CMAKE
+		configure_args+=" -DCMAKE_TOOLCHAIN_FILE=$wrksrc/cross.cmake"
+	fi
+
+	# BoringSSL's x86 assembly requires SSE2, outside Void's i686 baseline.
+	case "$XBPS_TARGET_MACHINE" in
+		i686*) configure_args+=" -DDISABLE_BORINGSSL_ASM=ON" ;;
+	esac
+}
+
+do_check() {
+	local libdir="$wrksrc/build/deps/build/curl/lib"
+	LD_LIBRARY_PATH="$libdir" make checkbuild
+	readelf -d "$libdir/libcurl-impersonate.so" | grep -F "libcurl-impersonate.so.4"
+	readelf --dyn-syms --wide "$libdir/libcurl-impersonate.so" | grep -F "bssl_webcrypto_" >/dev/null
+}
+
+post_install() {
+	vlicense LICENSE
+	vlicense build/deps/src/curl/COPYING LICENSE.curl
+}
+
+libcurl-impersonate_package() {
+	short_desc+=" - shared library"
+	license="MIT AND curl AND Apache-2.0"
+	depends="ca-certificates"
+	pkg_install() {
+		local src=build/deps/src
+		vmove "usr/lib/libcurl-impersonate.so.*"
+		vlicense LICENSE
+		vlicense "$src/curl/COPYING" LICENSE.curl
+		vlicense "$src/boringssl/LICENSE" LICENSE.boringssl
+		vlicense "$src/boringssl/third_party/fiat/LICENSE" LICENSE.fiat
+		vlicense "$src/brotli/LICENSE" LICENSE.brotli
+		vlicense "$src/nghttp2/COPYING" LICENSE.nghttp2
+		vlicense "$src/nghttp3/COPYING" LICENSE.nghttp3
+		vlicense "$src/ngtcp2/COPYING" LICENSE.ngtcp2
+	}
+}
+
+libcurl-impersonate-devel_package() {
+	short_desc+=" - development files"
+	depends="libcurl-impersonate"
+	pkg_install() {
+		vmove usr/include/curl-impersonate
+		vmove usr/lib/libcurl-impersonate.so
+		vmove usr/lib/pkgconfig/libcurl-impersonate.pc
+		vmove usr/bin/curl-impersonate-config
+	}
+}
