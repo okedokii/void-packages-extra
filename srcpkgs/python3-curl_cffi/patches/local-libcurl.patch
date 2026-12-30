@@ -1,0 +1,53 @@
+--- a/scripts/build.py
++++ b/scripts/build.py
+@@ -102,7 +102,15 @@
+     return "libcurl-impersonate.so"
+ 
+ 
+-arch = detect_arch()
++if os.environ.get("CURL_CFFI_LOCAL_BUILD"):
++    arch = {
++        "system": "Linux",
++        "link_type": "dynamic",
++        "obj_name": "libcurl-impersonate.so",
++        "libdir": os.environ["IMPERSONATE_BUILD_DIR"],
++    }
++else:
++    arch = detect_arch()
+ link_type = get_link_type(arch)
+ obj_name = get_obj_name(arch, link_type)
+ libdir = Path(arch["libdir"])
+@@ -221,7 +229,11 @@
+ ffibuilder = FFI()
+ system = platform.system()
+ root_dir = Path(__file__).parent.parent
+-download_libcurl()
++if os.environ.get("CURL_CFFI_LOCAL_BUILD"):
++    if not (libdir / obj_name).is_file():
++        raise FileNotFoundError(libdir / obj_name)
++else:
++    download_libcurl()
+ 
+ # With mega archive, we only have one to link
+ static_libs = get_curl_archives()
+@@ -251,7 +263,10 @@
+     """,
+     library_dirs=[str(libdir)],
+     runtime_library_dirs=(
+-        [str(libdir)] if is_dynamic and arch["system"] != "Windows" else []
++        [str(libdir)]
++        if is_dynamic and arch["system"] != "Windows"
++        and not os.environ.get("CURL_CFFI_LOCAL_BUILD")
++        else []
+     ),
+     libraries=get_curl_libraries(),
+     extra_objects=[],  # linked via extra_link_args
+@@ -259,7 +274,7 @@
+     include_dirs=[
+         str(root_dir / "include"),
+         str(root_dir / "ffi"),
+-        str(libdir / "include"),
++        os.environ.get("CURL_CFFI_INCLUDE_DIR", str(libdir / "include")),
+     ],
+     sources=[
+         str(root_dir / "ffi/shim.c"),
