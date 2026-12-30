@@ -1,0 +1,109 @@
+# Template file for 'font-cascadia'
+pkgname=font-cascadia
+version=2407.24
+revision=1
+metapackage=yes
+hostmakedepends="unzip"
+depends="font-cascadia-code font-cascadia-code-nf font-cascadia-code-pl
+ font-cascadia-mono font-cascadia-mono-nf font-cascadia-mono-pl"
+short_desc="Cascadia font collection (meta package)"
+maintainer="okedokii <oked@proton.me>"
+license="Public Domain"
+homepage="https://github.com/microsoft/cascadia-code"
+changelog="https://github.com/microsoft/cascadia-code/releases"
+distfiles="https://github.com/microsoft/cascadia-code/releases/download/v${version}/CascadiaCode-${version}.zip
+ https://raw.githubusercontent.com/microsoft/cascadia-code/v${version}/LICENSE"
+checksum="e67a68ee3386db63f48b9054bd196ea752bc6a4ebb4df35adce6733da50c8474
+ 51882cd3cdba4e16f220f44ddb08a635c38c44ea6e0975db2574f4be6f958238"
+skip_extraction="LICENSE"
+
+post_extract() {
+	vsrccopy LICENSE "$wrksrc"
+}
+
+do_install() {
+	install -Dm644 ttf/CascadiaCode{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-code"
+	install -Dm644 ttf/CascadiaCodeNF{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-code-nf"
+	install -Dm644 ttf/CascadiaCodePL{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-code-pl"
+	install -Dm644 ttf/CascadiaMono{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-mono"
+	install -Dm644 ttf/CascadiaMonoNF{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-mono-nf"
+	install -Dm644 ttf/CascadiaMonoPL{,Italic}.ttf \
+		-t "$DESTDIR/usr/share/fonts/TTF/cascadia-mono-pl"
+}
+
+font-cascadia-code_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Code programming font with ligatures"
+	font_dirs="/usr/share/fonts/TTF/cascadia-code"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-code
+		vlicense LICENSE
+	}
+}
+
+font-cascadia-code-nf_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Code with Nerd Font symbols"
+	font_dirs="/usr/share/fonts/TTF/cascadia-code-nf"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-code-nf
+		vlicense LICENSE
+	}
+}
+
+font-cascadia-code-pl_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Code with Powerline symbols"
+	font_dirs="/usr/share/fonts/TTF/cascadia-code-pl"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-code-pl
+		vlicense LICENSE
+	}
+}
+
+font-cascadia-mono_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Mono programming font without ligatures"
+	font_dirs="/usr/share/fonts/TTF/cascadia-mono"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-mono
+		vlicense LICENSE
+	}
+}
+
+font-cascadia-mono-nf_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Mono with Nerd Font symbols"
+	font_dirs="/usr/share/fonts/TTF/cascadia-mono-nf"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-mono-nf
+		vlicense LICENSE
+	}
+}
+
+font-cascadia-mono-pl_package() {
+	depends="font-util"
+	license="OFL-1.1"
+	short_desc="Cascadia Mono with Powerline symbols"
+	font_dirs="/usr/share/fonts/TTF/cascadia-mono-pl"
+	provides="font:monospace-0_1"
+	pkg_install() {
+		vmove usr/share/fonts/TTF/cascadia-mono-pl
+		vlicense LICENSE
+	}
+}
