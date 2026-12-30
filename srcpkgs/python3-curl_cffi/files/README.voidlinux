@@ -1,0 +1,3 @@
+Optional dependencies:
+- python3-jsonpath-ng: JSONPath queries.
+- python3-rich: rich CLI output.

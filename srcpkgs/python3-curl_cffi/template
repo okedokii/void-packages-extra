@@ -1,0 +1,38 @@
+# Template file for 'python3-curl_cffi'
+pkgname=python3-curl_cffi
+version=0.18.0
+revision=1
+build_style=python3-pep517
+hostmakedepends="python3-cffi python3-setuptools python3-wheel"
+makedepends="libcurl-impersonate-devel python3-devel"
+depends="python3-certifi python3-cffi"
+checkdepends="python3-certifi python3-pytest"
+short_desc="Python bindings for libcurl with browser impersonation"
+maintainer="okedokii <oked@proton.me>"
+license="MIT"
+homepage="https://github.com/lexiforest/curl_cffi"
+changelog="https://github.com/lexiforest/curl_cffi/releases"
+distfiles="https://github.com/lexiforest/curl_cffi/archive/refs/tags/v${version}.tar.gz"
+checksum=87ac8c4c22fbe6dab45f7fe37bc5e9a4631734ed87055784fa6073758f2665f5
+
+pre_build() {
+	export CURL_CFFI_LOCAL_BUILD=1
+	export IMPERSONATE_BUILD_DIR="${XBPS_CROSS_BASE}/usr/lib"
+	export CURL_CFFI_INCLUDE_DIR="${XBPS_CROSS_BASE}/usr/include/curl-impersonate"
+	export CFLAGS="-I$CURL_CFFI_INCLUDE_DIR $CFLAGS"
+}
+
+do_check() {
+	# Upstream's full suite needs unavailable test servers/dependencies.
+	python3 -m installer --destdir "$wrksrc/test-install" dist/*.whl
+	cd "$wrksrc/test-install"
+	PYTHONPATH="$PWD/$py3_sitelib" python3 "$FILESDIR/test-local.py"
+	cd "$wrksrc"
+	unset CURL_CFFI_LOCAL_BUILD CURL_CFFI_INCLUDE_DIR
+	python3 -m pytest tests/packaging
+}
+
+post_install() {
+	vlicense LICENSE
+	vdoc "$FILESDIR/README.voidlinux"
+}
