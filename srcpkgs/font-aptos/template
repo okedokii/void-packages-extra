@@ -1,0 +1,23 @@
+# Template file for 'font-aptos'
+pkgname=font-aptos
+version=4.40
+revision=1
+depends="font-util"
+short_desc="Microsoft Aptos typeface family"
+maintainer="okedokii <oked@proton.me>"
+license="custom:Microsoft-Aptos"
+homepage="https://learn.microsoft.com/en-us/typography/font-list/aptos"
+distfiles="https://download.microsoft.com/download/8/6/0/860a94fa-7feb-44ef-ac79-c072d9113d69/Microsoft%20Aptos%20Fonts.zip"
+checksum=6528fd120e719a9f985e94214eca6887d1653b88456916a792a630b02e95b025
+repository=nonfree
+restricted=yes
+font_dirs="/usr/share/fonts/TTF/aptos"
+provides="font:monospace-0_1 font:sans-serif-0_1 font:serif-0_1"
+
+do_install() {
+	local font
+	for font in *.ttf; do
+		vinstall "$font" 644 usr/share/fonts/TTF/aptos
+	done
+	vlicense "Microsoft Aptos Fonts EULA.rtf" LICENSE.rtf
+}

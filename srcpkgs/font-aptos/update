@@ -1,0 +1,2 @@
+site="https://www.microsoft.com/en-us/download/details.aspx?id=106087"
+pattern='"detailsSection_file_version":"\K[0-9]+(?:\.[0-9]+)+'
