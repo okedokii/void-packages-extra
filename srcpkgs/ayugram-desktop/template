@@ -1,7 +1,11 @@
 # Template file for 'ayugram-desktop'
 pkgname=ayugram-desktop
 version=7.2.9
-revision=1
+revision=2
+_tlottie_commit=31f1b542f88e7b4be9a01e749920d857535fc715
+_tg_owt_commit=26068e29bfa8d74a9dc9c8f7f94172fafbc262b8
+_libyuv_commit=04821d1e7d60845525e8db55c7bcd41ef5be9406
+_crc32c_commit=21fc8ef30415a635e7351ffa0e5d5367943d4a94
 build_style=cmake
 build_helper="qemu gir rust"
 configure_args="-DTDESKTOP_API_ID=611335
@@ -12,26 +16,40 @@ configure_args="-DTDESKTOP_API_ID=611335
  -DQT_HOST_PATH=/usr -DQSB_EXECUTABLE=/usr/lib/qt6/bin/qsb"
 hostmakedepends="cargo extra-cmake-modules glib-devel kf6-kcoreaddons pkg-config
  protobuf python3 qt6-base qt6-declarative-host-tools qt6-shadertools
- wayland-devel"
-makedepends="ada-devel boost-devel-minimal fmt-devel gobject-introspection
- hunspell-devel kf6-kcoreaddons-devel libdbusmenu-glib-devel libdispatch-devel
- libfido2-devel liblz4-devel liblzma-devel libopenal-devel libtd-devel
- libva-devel MesaLib-devel minizip-devel pango-devel qt6-base-private-devel
- qt6-declarative-devel qt6-qt5compat-devel qt6-svg-devel qt6-wayland-devel
- range-v3 rapidjson rnnoise-devel rust-std tg_owt xcb-util-keysyms-devel
- xxHash-devel"
+ wayland-devel yasm"
+makedepends="abseil-cpp-devel ada-devel alsa-lib-devel boost-devel-minimal
+ ffmpeg6-devel fmt-devel gobject-introspection hunspell-devel
+ kf6-kcoreaddons-devel libdbusmenu-glib-devel libdispatch-devel libdrm-devel
+ libepoxy-devel libevent-devel libfido2-devel libgbm-devel libglib-devel
+ libjpeg-turbo-devel liblz4-devel liblzma-devel libopenal-devel libsrtp-devel
+ libtd-devel libva-devel libvpx-devel libXcomposite-devel libXdamage-devel
+ libXrandr-devel libXrender-devel MesaLib-devel minizip-devel
+ openh264-devel openssl-devel opus-devel pango-devel pipewire-devel
+ protobuf-devel pulseaudio-devel qt6-base-private-devel qt6-declarative-devel
+ qt6-qt5compat-devel qt6-svg-devel qt6-wayland-devel range-v3 rapidjson
+ rnnoise-devel rust-std xcb-util-keysyms-devel xxHash-devel"
 depends="qt6-imageformats ttf-opensans"
 short_desc="Alternative Telegram desktop client with extended customization"
 maintainer="okedokii <oked@proton.me>"
-license="GPL-3.0-or-later, MIT, OpenSSL"
+license="GPL-3.0-or-later, MIT, OpenSSL, BSD-3-Clause"
 homepage="https://github.com/AyuGram/AyuGramDesktop"
 changelog="https://github.com/AyuGram/AyuGramDesktop/releases"
 distfiles="https://github.com/AyuGram/AyuGramDesktop/releases/download/v${version}/AyuGramDesktop-${version}-full.tar.gz
- https://github.com/dkaraush/tlottie/archive/31f1b542f88e7b4be9a01e749920d857535fc715.tar.gz"
+ https://github.com/dkaraush/tlottie/archive/${_tlottie_commit}.tar.gz
+ https://github.com/desktop-app/tg_owt/archive/${_tg_owt_commit}.tar.gz
+ https://chromium.googlesource.com/libyuv/libyuv/+archive/${_libyuv_commit}.tar.gz
+ https://github.com/google/crc32c/archive/${_crc32c_commit}.tar.gz"
 checksum="ead2665a32f38277e76d3041a5b780100afa0d87b7b1440c1278c5229936a842
- 971f7acb6d6ba3001e4487f3b32d1a6a375b75eb4ffc9ead3c0a18d2389752b9"
-# tlottie is not packaged in Void; use the commit pinned by upstream.
-skip_extraction="31f1b542f88e7b4be9a01e749920d857535fc715.tar.gz"
+ 971f7acb6d6ba3001e4487f3b32d1a6a375b75eb4ffc9ead3c0a18d2389752b9
+ @698562d49d36914bd43cca205cba7ebd4d87db43624ea0af77044357eb4e8e61
+ @81bd2ae522e634cd0e9e25fd7eb4a889f1b0b4aeeb76746df0f0bf3f88dec95c
+ @b359ed4f5fd0321d807fd7301e66399c311c1fe6ab4c6a0f5538587d97ba4a8d"
+skip_extraction="${_tlottie_commit}.tar.gz ${_tg_owt_commit}.tar.gz
+ ${_libyuv_commit}.tar.gz ${_crc32c_commit}.tar.gz"
+
+if [ "$XBPS_TARGET_LIBC" = "musl" ]; then
+	makedepends+=" musl-legacy-compat"
+fi
 
 if [ "$XBPS_WORDSIZE" -eq 32 ]; then
 	nodebug=yes
@@ -43,10 +61,57 @@ fi
 
 post_extract() {
 	mkdir -p "$wrksrc/tlottie"
-	vsrcextract -C "$wrksrc/tlottie" "$skip_extraction"
+	vsrcextract -C "$wrksrc/tlottie" "${_tlottie_commit}.tar.gz"
+	mkdir -p "$wrksrc/tg_owt"
+	vsrcextract -C "$wrksrc/tg_owt" "${_tg_owt_commit}.tar.gz"
+	local distdir="$XBPS_SRCDISTDIR/$pkgname-$version"
+	bsdtar xf "$distdir/${_libyuv_commit}.tar.gz" \
+		-C "$wrksrc/tg_owt/src/third_party/libyuv"
+	bsdtar xf "$distdir/${_crc32c_commit}.tar.gz" --strip-components 1 \
+		-C "$wrksrc/tg_owt/src/third_party/crc32c/src"
+}
+
+post_patch() {
+	patch -d tg_owt -Np1 < "$FILESDIR/tg_owt-fix-missing-cstdint.patch"
+}
+
+_build_tg_owt() {
+	local args=()
+	if [ "$CROSS_BUILD" ]; then
+		local processor="${XBPS_TARGET_MACHINE%-musl}"
+		case "$processor" in
+			i686) processor=x86 ;;
+			arm*) processor=arm ;;
+		esac
+		cat > "$wrksrc/tg_owt-cross.cmake" <<-CMAKE
+		set(CMAKE_SYSTEM_NAME Linux)
+		set(CMAKE_SYSTEM_PROCESSOR $processor)
+		set(CMAKE_C_COMPILER $CC)
+		set(CMAKE_CXX_COMPILER $CXX)
+		set(CMAKE_FIND_ROOT_PATH "${XBPS_CROSS_BASE}/usr")
+		list(APPEND CMAKE_FIND_ROOT_PATH "${XBPS_CROSS_BASE}")
+		set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+		set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+		set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+		CMAKE
+		args+=("-DCMAKE_TOOLCHAIN_FILE=$wrksrc/tg_owt-cross.cmake")
+	fi
+
+	# The December 2026 system tg_owt removed APIs used by AyuGram 7.2.9.
+	cmake -G Ninja -S tg_owt -B tg_owt-build \
+		-DCMAKE_BUILD_TYPE=None -DCMAKE_CXX_STANDARD=23 \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+		-DBUILD_SHARED_LIBS=OFF -DTG_OWT_ARCH_ARMV7_USE_NEON=OFF \
+		"${args[@]}"
+	cmake --build tg_owt-build --parallel "$XBPS_MAKEJOBS"
+	configure_args+=" -Dtg_owt_DIR=$wrksrc/tg_owt-build"
 }
 
 pre_configure() {
+	# Significantly decrease size of debug executable
+	CFLAGS="${CFLAGS/ -g/ -g1}"
+	CXXFLAGS="${CXXFLAGS/ -g/ -g1}"
+	_build_tg_owt
 	cargo rustc --manifest-path tlottie/Cargo.toml --release --locked \
 		--lib --features c-api --crate-type staticlib \
 		--target "$RUST_TARGET" --target-dir "$wrksrc/tlottie/target"
@@ -54,14 +119,15 @@ pre_configure() {
 	configure_args+="
 	 -DDESKTOP_APP_TLOTTIE_LIBRARY=$_tlottie_lib/libtlottie.a
 	 -DDESKTOP_APP_TLOTTIE_INCLUDE_DIR=$wrksrc/tlottie/include"
-
-	# Significantly decrease size of debug executable
-	CFLAGS="${CFLAGS/ -g/ -g1}"
-	CXXFLAGS="${CXXFLAGS/ -g/ -g1}"
 }
 
 post_install() {
 	vlicense LEGAL
 	vlicense "$wrksrc/tlottie/LICENSE" tlottie.LICENSE
+	vlicense "$wrksrc"/tg_owt/LICENSE tg_owt.LICENSE
+	vlicense "$wrksrc"/tg_owt/src/PATENTS tg_owt.PATENTS
+	vlicense "$wrksrc"/tg_owt/src/third_party/libyuv/LICENSE libyuv.LICENSE
+	vlicense "$wrksrc"/tg_owt/src/third_party/libyuv/PATENTS libyuv.PATENTS
+	vlicense "$wrksrc"/tg_owt/src/third_party/crc32c/src/LICENSE crc32c.LICENSE
 	vdoc "$FILESDIR/README.voidlinux"
 }
