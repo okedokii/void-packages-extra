@@ -1,0 +1,9 @@
+--- a/lib/libcurl.vers.in
++++ b/lib/libcurl.vers.in
+@@ -1,5 +1,5 @@
+ CURL_@CURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX@@CURL_LIBCURL_VERSIONED_SYMBOLS_SONAME@
+ {
+-  global: curl_*;
++  global: curl_*; bssl_webcrypto_*;
+   local: *;
+ };

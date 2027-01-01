@@ -1,0 +1,246 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,12 +36,6 @@
+ set(NGTCP2_URL_HASH "SHA256=871ec97ad86803cf312901b0c393b0ee70163e25a87c9b2894d1234341ce4e97")
+ set(NGHTTP3_VERSION "1.15.0")
+ set(NGHTTP3_URL_HASH "SHA256=c6c491a52804814098e446630e6efc459afc0d3da7952ffe6cbdc0b3f99b2b62")
+-set(ZLIB_VERSION "1.4")
+-set(ZLIB_URL_HASH "SHA256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584")
+-set(ZSTD_VERSION "1.6.0")
+-set(ZSTD_URL_HASH "SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8")
+-set(CARES_VERSION "1.34.9")
+-set(CARES_URL_HASH "SHA256=9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f")
+ set(CURL_VERSION "curl-8_23_0")
+ set(CURL_URL_HASH "SHA256=d0605d5883124ef5ae64c6d2b307e1417c482b362583b57491fdf37d9a99a792")
+ 
+@@ -77,15 +71,12 @@
+ endif()
+ message(STATUS "curl-impersonate version: ${_curl_impersonate_version}")
+ 
+-set(ZLIB_URL "https://github.com/madler/zlib/releases/download/v${ZLIB_VERSION}/zlib-${ZLIB_VERSION}.tar.gz")
+-set(ZSTD_URL "https://github.com/facebook/zstd/releases/download/v${ZSTD_VERSION}/zstd-${ZSTD_VERSION}.tar.gz")
+-set(BROTLI_URL "https://github.com/google/brotli/archive/refs/tags/v${BROTLI_VERSION}.tar.gz")
+-set(BORINGSSL_URL "https://github.com/google/boringssl/archive/${BORINGSSL_COMMIT}.zip")
+-set(NGHTTP2_URL "https://github.com/nghttp2/nghttp2/releases/download/v${NGHTTP2_VERSION}/nghttp2-${NGHTTP2_VERSION}.tar.bz2")
+-set(NGTCP2_URL "https://github.com/ngtcp2/ngtcp2/releases/download/v${NGTCP2_VERSION}/ngtcp2-${NGTCP2_VERSION}.tar.bz2")
+-set(NGHTTP3_URL "https://github.com/ngtcp2/nghttp3/releases/download/v${NGHTTP3_VERSION}/nghttp3-${NGHTTP3_VERSION}.tar.bz2")
+-set(CARES_URL "https://github.com/c-ares/c-ares/releases/download/v${CARES_VERSION}/c-ares-${CARES_VERSION}.tar.gz")
+-set(CURL_URL "https://github.com/curl/curl/archive/${CURL_VERSION}.tar.gz")
++set(BROTLI_URL "${VOID_DISTDIR}/v${BROTLI_VERSION}.tar.gz")
++set(BORINGSSL_URL "${VOID_DISTDIR}/${BORINGSSL_COMMIT}.zip")
++set(NGHTTP2_URL "${VOID_DISTDIR}/nghttp2-${NGHTTP2_VERSION}.tar.bz2")
++set(NGTCP2_URL "${VOID_DISTDIR}/ngtcp2-${NGTCP2_VERSION}.tar.bz2")
++set(NGHTTP3_URL "${VOID_DISTDIR}/nghttp3-${NGHTTP3_VERSION}.tar.bz2")
++set(CURL_URL "${VOID_DISTDIR}/${CURL_VERSION}.tar.gz")
+ 
+ set(_disable_boringssl_asm_default OFF)
+ if(WIN32)
+@@ -171,6 +162,9 @@
+ endfunction()
+ 
+ set(_toolchain_cmake_args)
++if(CMAKE_TOOLCHAIN_FILE)
++  list(APPEND _toolchain_cmake_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
++endif()
+ if(CMAKE_C_COMPILER)
+   list(APPEND _toolchain_cmake_args "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}")
+ endif()
+@@ -220,6 +214,8 @@
+   -DCMAKE_BUILD_TYPE=Release
+   -DCMAKE_INSTALL_LIBDIR=lib
+   -DCMAKE_POSITION_INDEPENDENT_CODE=ON
++  "-DCMAKE_C_FLAGS=${CMAKE_C_FLAGS}"
++  "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+   ${_toolchain_cmake_args}
+ )
+ 
+@@ -240,58 +236,13 @@
+   # Use c-ares's portable pipe/fcntl fallback.
+   list(APPEND _cares_platform_args -DHAVE_PIPE2=OFF)
+ endif()
+-ExternalProject_Add(cares
+-  URL "${CARES_URL}"
+-  URL_HASH "${CARES_URL_HASH}"
+-  SOURCE_DIR "${DEPS_SRC_DIR}/cares"
+-  BINARY_DIR "${DEPS_BUILD_DIR}/cares"
+-  INSTALL_DIR "${DEPS_INSTALL_DIR}"
+-  CMAKE_ARGS
+-    ${_common_cmake_args}
+-    -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+-    ${_cares_platform_args}
+-    -DCARES_SHARED=OFF
+-    -DCARES_STATIC=ON
+-    -DCARES_STATIC_PIC=ON
+-    -DCARES_BUILD_TOOLS=OFF
+-    -DCARES_BUILD_TESTS=OFF
+-  BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --parallel ${SUBJOBS}
+-  INSTALL_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --target install --parallel ${SUBJOBS}
+-)
++add_custom_target(cares)
+ 
+ # zlib
+-ExternalProject_Add(zlib
+-  URL "${ZLIB_URL}"
+-  URL_HASH "${ZLIB_URL_HASH}"
+-  SOURCE_DIR "${DEPS_SRC_DIR}/zlib"
+-  BINARY_DIR "${DEPS_BUILD_DIR}/zlib"
+-  INSTALL_DIR "${DEPS_INSTALL_DIR}"
+-  CMAKE_ARGS
+-    ${_common_cmake_args}
+-    -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+-    -DZLIB_BUILD_SHARED=OFF
+-    -DZLIB_BUILD_TESTING=OFF
+-  BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --parallel ${SUBJOBS}
+-)
++add_custom_target(zlib)
+ 
+ # zstd
+-ExternalProject_Add(zstd
+-  URL "${ZSTD_URL}"
+-  URL_HASH "${ZSTD_URL_HASH}"
+-  SOURCE_DIR "${DEPS_SRC_DIR}/zstd"
+-  BINARY_DIR "${DEPS_BUILD_DIR}/zstd"
+-  INSTALL_DIR "${DEPS_INSTALL_DIR}"
+-  SOURCE_SUBDIR build/cmake
+-  CMAKE_ARGS
+-    ${_common_cmake_args}
+-    -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+-    -DZSTD_BUILD_SHARED=OFF
+-    -DZSTD_BUILD_STATIC=ON
+-    -DZSTD_BUILD_PROGRAMS=OFF
+-    -DZSTD_BUILD_CONTRIB=OFF
+-    -DZSTD_BUILD_TESTS=OFF
+-  BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --config Release --parallel ${SUBJOBS}
+-)
++add_custom_target(zstd)
+ 
+ # brotli
+ _track_external_project_patch(brotli _brotli_patch_file _brotli_patch_changed)
+@@ -457,16 +408,7 @@
+ 
+ # libidn2
+ if(USE_LIBIDN2)
+-  set(_libidn2_archive "${DEPS_INSTALL_DIR}/lib/libidn2.a")
+-  if(NOT EXISTS "${_libidn2_archive}")
+-    message(FATAL_ERROR
+-      "USE_LIBIDN2 requires prebuilt libidn2 in ${DEPS_INSTALL_DIR}. "
+-      "Run `make prepare-libidn2` before configuring CMake, or use "
+-      "`make configure` so the Autotools IDN preparation runs first.")
+-  endif()
+-  add_custom_target(libidn2
+-    COMMAND ${CMAKE_COMMAND} -E echo "Using prebuilt libidn2 from ${DEPS_INSTALL_DIR}"
+-  )
++  add_custom_target(libidn2)
+ endif()
+ 
+ # curl
+@@ -505,11 +447,11 @@
+   set(_curl_idn_flags -DUSE_LIBIDN2=OFF)
+ endif()
+ 
+-# Single curl build mode: produce shared+static libcurl and static curl binary.
++# Ship the shared libcurl and dynamically linked CLI.
+ set(_curl_build_flags
+   -DBUILD_SHARED_LIBS=ON
+-  -DBUILD_STATIC_LIBS=ON
+-  -DBUILD_STATIC_CURL=ON
++  -DBUILD_STATIC_LIBS=OFF
++  -DBUILD_STATIC_CURL=OFF
+   -DBUILD_CURL_EXE=ON
+ )
+ 
+@@ -533,9 +475,10 @@
+   set(_curl_resolver_flags
+     -DENABLE_ARES=ON
+     -DENABLE_THREADED_RESOLVER=OFF
+-    -DCARES_USE_STATIC_LIBS=ON
+-    -DCURL_USE_CMAKECONFIG=ON
+-    "-Dc-ares_DIR=${DEPS_INSTALL_DIR}/lib/cmake/c-ares"
++    -DCARES_USE_STATIC_LIBS=OFF
++    -DCURL_USE_CMAKECONFIG=OFF
++    "-DCARES_INCLUDE_DIR=${VOID_SYSTEM_PREFIX}/include"
++    "-DCARES_LIBRARY=${VOID_SYSTEM_PREFIX}/lib/libcares.so"
+   )
+ endif()
+ if(USE_LIBIDN2)
+@@ -548,10 +491,10 @@
+   set(_curl_zstd_library "${DEPS_INSTALL_DIR}/lib/zstd_static.lib")
+ elseif(MINGW)
+   set(_curl_zlib_library "${DEPS_INSTALL_DIR}/lib/libzs.a")
+-  set(_curl_zstd_library "${DEPS_INSTALL_DIR}/lib/libzstd.a")
+-else()
+-  set(_curl_zlib_library "${DEPS_INSTALL_DIR}/lib/libz.a")
+-  set(_curl_zstd_library "${DEPS_INSTALL_DIR}/lib/libzstd.a")
++  set(_curl_zstd_library "${VOID_SYSTEM_PREFIX}/lib/libzstd.so")
++else()
++  set(_curl_zlib_library "${VOID_SYSTEM_PREFIX}/lib/libz.so")
++  set(_curl_zstd_library "${VOID_SYSTEM_PREFIX}/lib/libzstd.so")
+ endif()
+ 
+ set(_curl_staged_dependency_args
+@@ -588,10 +531,10 @@
+   )
+ endif()
+ if(USE_LIBIDN2 AND NOT WIN32)
+-  # The prebuild makes libidn2 self-contained with its included libunistring.
++  # Use the system IDN library.
+   list(APPEND _curl_staged_dependency_args
+-    "-DLIBIDN2_INCLUDE_DIR=${DEPS_INSTALL_DIR}/include"
+-    "-DLIBIDN2_LIBRARY=${DEPS_INSTALL_DIR}/lib/libidn2.a"
++    "-DLIBIDN2_INCLUDE_DIR=${VOID_SYSTEM_PREFIX}/include"
++    "-DLIBIDN2_LIBRARY=${VOID_SYSTEM_PREFIX}/lib/libidn2.so"
+   )
+ endif()
+ 
+@@ -666,6 +609,11 @@
+       -DCMAKE_INSTALL_BINDIR=${CMAKE_INSTALL_BINDIR}
+       ${_toolchain_cmake_args}
+       -DCMAKE_POSITION_INDEPENDENT_CODE=ON
++      -DCMAKE_SKIP_RPATH=ON
++      -DCURL_LIBCURL_SOVERSION=ON
++      -DCURL_LIBCURL_VERSIONED_SYMBOLS=ON
++      -DCURL_LIBCURL_VERSIONED_SYMBOLS_PREFIX=IMPERSONATE_
++      "-DCMAKE_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS} -Wl,--exclude-libs,ALL"
+       ${_curl_staged_dependency_args}
+       ${_curl_use_pkgconfig_flag}
+       -DCMAKE_PROJECT_CURL_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/Bridges.cmake
+@@ -683,10 +631,10 @@
+       -DCURL_BROTLI=ON
+       -DCURL_ZSTD=ON
+       # Make sure curl doesn't link against an unversioned .so (Linux only).
+-      -DZLIB_INCLUDE_DIR=${DEPS_INSTALL_DIR}/include
++      -DZLIB_INCLUDE_DIR=${VOID_SYSTEM_PREFIX}/include
+       -DZLIB_LIBRARY=${_curl_zlib_library}
+       -DZLIB_LIBRARY_RELEASE=${_curl_zlib_library}
+-      -DZSTD_INCLUDE_DIR=${DEPS_INSTALL_DIR}/include
++      -DZSTD_INCLUDE_DIR=${VOID_SYSTEM_PREFIX}/include
+       -DZSTD_LIBRARY=${_curl_zstd_library}
+       -DUSE_NGHTTP2=ON
+       -DUSE_NGTCP2=ON
+@@ -771,16 +719,6 @@
+     "${CMAKE_SOURCE_DIR}/include/curl-impersonate/decompress.h"
+   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/curl-impersonate"
+ )
+-# Keep static dependencies private so they do not replace system libraries.
+-install(
+-  DIRECTORY "${DEPS_INSTALL_DIR}/lib/"
+-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/curl-impersonate"
+-  FILES_MATCHING
+-    PATTERN "*.a"
+-    PATTERN "*.lib"
+-    PATTERN "cmake" EXCLUDE
+-    PATTERN "pkgconfig" EXCLUDE
+-)
+ configure_file(
+   "${CMAKE_SOURCE_DIR}/cmake/PrepareInstallMetadata.cmake.in"
+   "${CMAKE_BINARY_DIR}/PrepareInstallMetadata.cmake"
+--- a/cmake/PrepareInstallMetadata.cmake.in
++++ b/cmake/PrepareInstallMetadata.cmake.in
+@@ -12,6 +12,7 @@
+ # Requiring the dependencies' .pc files as well would make even shared-library
+ # consumers depend on development packages outside this installation.
+ string(REGEX REPLACE "\nRequires\\.private:[^\n]*" "" _pc "${_pc}")
++string(REGEX REPLACE "\nLibs\\.private:[^\n]*" "" _pc "${_pc}")
+ string(REPLACE "\nName: libcurl\n" "\nName: libcurl-impersonate\n" _pc "${_pc}")
+ string(REPLACE "@DEPS_INSTALL_DIR@/lib" "\${libdir}/curl-impersonate" _pc "${_pc}")
+ 
