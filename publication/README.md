@@ -1,9 +1,12 @@
 # Signed XBPS repository (x86_64)
 
-The existing Check build workflow remains unchanged. Publication is manual, uses
-only its admissible x86_64 packages, and never executes package code. A full
-matrix must pass for the selected sources, including manual builds with an
-explicit package list and `architectures=all`. An older main SHA is accepted only
+Publication is manual, uses only admissible x86_64 packages from Check build,
+and never executes package code. Build jobs use disjoint groups of source
+packages for every architecture. The x86_64 group manifests are verified and
+assembled into the canonical `packages-x86_64` artifact; other outputs remain
+in the individual group artifacts. A full matrix must pass for the selected
+sources, including manual builds with an explicit package list and
+`architectures=all`. An older main SHA is accepted only
 when it is an ancestor and its package/build tree is identical: differences are
 limited to the explicit publication, fixture/test, and generated documentation
 paths in release.py. Current main is rechecked before promotion. The initial

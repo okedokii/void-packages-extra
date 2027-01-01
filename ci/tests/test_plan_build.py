@@ -1,6 +1,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 spec = importlib.util.spec_from_file_location(
     "plan_build", Path(__file__).resolve().parents[1] / "plan-build.py")
@@ -40,7 +43,8 @@ class PlanTests(unittest.TestCase):
     def test_multiple_archs(self):
         result = self.pr("[ci arch=aarch64-musl, x86_64]")
         self.assertEqual(self.archs(result), ["x86_64", "aarch64-musl"])
-        self.assertEqual(result["matrix"]["config"][1], plan.CONFIGS[-1])
+        self.assertEqual(result["matrix"]["config"][1],
+                         {**plan.CONFIGS[-1], "group": 1, "packages": ["alpha"]})
 
     def test_invalid_markers(self):
         for body in ("[ci arch=unknown]", "[ci arch=]", "[ci arch]",
@@ -52,7 +56,7 @@ class PlanTests(unittest.TestCase):
 
     def test_manual_defaults(self):
         result = self.manual()
-        self.assertEqual(self.archs(result), ARCHS)
+        self.assertEqual(self.archs(result), ["x86_64"] + ARCHS)
         self.assertEqual(result["packages"], ["alpha", "beta"])
         self.assertFalse(result["partial"])
 
@@ -82,10 +86,43 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(result["packages"], ["alpha"])
         self.assertFalse(result["partial"])
 
+    def test_group_coverage(self):
+        from build_matrix import ARCHES, full_job_names, job_name
+        self.assertEqual(list(ARCHES), ARCHS)
+        packages = [f"pkg{i:02}" for i in range(13)]
+        result = plan.select("workflow_dispatch", {}, lambda base: packages)
+        self.assertTrue(result["has_x86_64"])
+        self.assertFalse(result["partial"])
+        self.assertEqual({job_name(c["arch"], c["group"])
+                          for c in result["matrix"]["config"]},
+                         full_job_names(len(packages)))
+        for arch in ARCHS:
+            groups = [config for config in result["matrix"]["config"]
+                      if config["arch"] == arch]
+            self.assertEqual([config["group"] for config in groups],
+                             list(range(1, len(groups) + 1)))
+            self.assertEqual([pkg for config in groups for pkg in config["packages"]],
+                             packages)
+            self.assertTrue(all(1 <= len(config["packages"]) <=
+                                (1 if arch == "x86_64" else 4) for config in groups))
+            self.assertTrue(all(config["test"] == next(c["test"] for c in plan.CONFIGS
+                                                       if c["arch"] == arch)
+                                for config in groups))
+
+    def test_no_x86_64_collection_for_other_arch(self):
+        self.assertFalse(self.manual({"architectures": "aarch64"})["has_x86_64"])
+
+    def test_matrix_limit(self):
+        with self.assertRaisesRegex(ValueError, "matrix limit"):
+            plan.select("workflow_dispatch", {},
+                        lambda base: [f"pkg{i}" for i in range(200)])
+
     def test_empty_overlay(self):
         result = plan.select("workflow_dispatch", {}, lambda base: [])
         self.assertEqual(result["packages"], [])
         self.assertFalse(result["has_packages"])
+        self.assertFalse(result["has_x86_64"])
+        self.assertEqual(result["matrix"], {"config": []})
         self.assertFalse(result["partial"])
 
 

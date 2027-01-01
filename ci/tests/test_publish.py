@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 import sys
 
@@ -81,6 +82,91 @@ class PublicationTests(unittest.TestCase):
             validate(run, jobs[:-1] + [{**jobs[-1], "conclusion": "failure"}])
         with self.assertRaises(ValueError):
             validate(run, jobs[:2] + [{**jobs[2], "conclusion": "failure"}] + jobs[3:])
+
+    def test_sharded_full_matrix(self):
+        names = {"Select packages", "Lint templates", "Verify build",
+                 publish.COLLECT_JOB} | publish.full_job_names(9)
+        jobs = [{"name": name, "status": "completed", "conclusion": "success"}
+                for name in sorted(names)]
+        self.assertEqual(self.validate_run(jobs=jobs), 2)
+        self.assertEqual(publish.planned_source_count(jobs), 9)
+        for missing in ("Build packages (x86_64, group 9)",
+                        "Build packages (aarch64, group 2)", publish.COLLECT_JOB):
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                self.validate_run(jobs=[j for j in jobs if j["name"] != missing])
+        with self.assertRaises(ValueError):
+            self.validate_run(jobs=jobs + [jobs[-1]])
+        with self.assertRaises(ValueError):
+            self.validate_run(jobs=[{**job, "conclusion": "cancelled"}
+                                   if job["name"] == publish.COLLECT_JOB else job
+                                   for job in jobs])
+        with self.assertRaises(ValueError):
+            publish.validate_source_count(self.manifest["sources"], 9)
+
+    def test_paginated_listing(self):
+        pages = [{"total_count": 101, "jobs": [{"id": i} for i in range(100)]},
+                 {"total_count": 101, "jobs": [{"id": 100}]}]
+        with patch.object(publish, "api", side_effect=pages) as api:
+            self.assertEqual(len(publish.list_api("jobs", "jobs")), 101)
+            api.assert_called_with("jobs?per_page=100&page=2")
+        with patch.object(publish, "api", side_effect=[
+                pages[0], {"total_count": 101, "jobs": [{"id": 0}]}]):
+            with self.assertRaises(ValueError):
+                publish.list_api("jobs", "jobs")
+
+    def group_fixture(self):
+        groups = self.root / "groups"
+        groups.mkdir()
+        overlay = self.root / "srcpkgs"
+        for index, (source, record) in enumerate(self.manifest["sources"].items(), 1):
+            directory = groups / f"packages-x86_64-group-{index}"
+            directory.mkdir()
+            template = overlay / source / "template"
+            template.parent.mkdir(parents=True)
+            template.touch()
+            manifest = {**self.manifest, "sources": {source: record}}
+            # Failed-job retries may reuse successful artifacts from attempt 1.
+            manifest["attempt"] = 1 if index == 1 else 2
+            (directory / "publication.json").write_text(json.dumps(manifest))
+            if record["packages"]:
+                (directory / self.filename).write_bytes(self.data)
+            (directory / "dependency-1.0_1.x86_64.xbps").write_text(str(index))
+        env = {"ARCH": "x86_64", "PACKAGES": '["alpha", "beta"]',
+               "GITHUB_SHA": self.commit, "UPSTREAM_REVISION": "b" * 40,
+               "GITHUB_REPOSITORY": self.repository, "GITHUB_EVENT_NAME": "push",
+               "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}
+        return groups, overlay, env
+
+    def test_assemble_complete_groups(self):
+        groups, overlay, env = self.group_fixture()
+        output = self.root / "output"
+        publish.assemble(groups, output, env, overlay)
+        self.assertEqual(json.loads((output / "publication.json").read_text()),
+                         self.manifest)
+        self.assertEqual({p.name for p in output.iterdir()},
+                         {"publication.json", self.filename, "SHA256SUMS"})
+        self.assertEqual((output / self.filename).read_bytes(), self.data)
+
+    def test_assemble_missing_group(self):
+        groups, overlay, env = self.group_fixture()
+        (groups / "packages-x86_64-group-2").rename(groups / "unknown")
+        with self.assertRaises(ValueError):
+            publish.assemble(groups, self.root / "output", env, overlay)
+
+    def test_assemble_rejects_bad_group(self):
+        groups, overlay, env = self.group_fixture()
+        path = groups / "packages-x86_64-group-1" / "publication.json"
+        original = json.loads(path.read_text())
+        for field, value in (("upstream", "c" * 40), ("commit", "c" * 40),
+                             ("run_id", 999), ("attempt", 3),
+                             ("sources", {"beta": self.manifest["sources"]["beta"]})):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                path.write_text(json.dumps({**original, field: value}))
+                publish.assemble(groups, self.root / "output", env, overlay)
+        path.write_text(json.dumps(original))
+        (path.parent / self.filename).write_bytes(b"wrong")
+        with self.assertRaises(ValueError):
+            publish.assemble(groups, self.root / "output", env, overlay)
 
     def test_records_and_integrity(self):
         path = self.root / "publication.tsv"

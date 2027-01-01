@@ -35,6 +35,7 @@ jobs:
     outputs:
       packages: ${{ steps.select.outputs.packages }}
       has_packages: ${{ steps.select.outputs.has_packages }}
+      has_x86_64: ${{ steps.select.outputs.has_x86_64 }}
       matrix: ${{ steps.select.outputs.matrix }}
       partial: ${{ steps.select.outputs.partial }}
       revision: ${{ steps.upstream.outputs.revision }}
@@ -92,7 +93,7 @@ jobs:
             ghcr.io/void-linux/void-musl-full /bin/sh /overlay/ci/container.sh lint
 
   build:
-    name: Build packages (${{ matrix.config.arch }})
+    name: Build packages (${{ matrix.config.arch }}, group ${{ matrix.config.group }})
     needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
@@ -100,7 +101,7 @@ jobs:
       ARCH: ${{ matrix.config.arch }}
       BOOTSTRAP: ${{ matrix.config.host }}
       TEST: ${{ matrix.config.test }}
-      PACKAGES: ${{ needs.plan.outputs.packages }}
+      PACKAGES: ${{ toJSON(matrix.config.packages) }}
       UPSTREAM_REVISION: ${{ needs.plan.outputs.revision }}
     strategy:
       fail-fast: false
@@ -134,13 +135,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.artifacts.outputs.has_packages == 'true'
         with:
-          name: packages-${{ matrix.config.arch }}
+          name: packages-${{ matrix.config.arch }}-group-${{ matrix.config.group }}
+          overwrite: true
           path: artifacts/
+          if-no-files-found: error
+
+  collect:
+    name: Collect x86_64 packages
+    needs: [plan, build]
+    if: needs.plan.outputs.has_x86_64 == 'true'
+    runs-on: ubuntu-latest
+    env:
+      ARCH: x86_64
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+      UPSTREAM_REVISION: ${{ needs.plan.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-x86_64-group-*
+          path: groups
+      - name: Assemble verified publication artifact
+        run: python3 ci/publish.py assemble groups artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-x86_64
+          path: artifacts/
+          overwrite: true
           if-no-files-found: error
 
   verify:
     name: ${{ needs.plan.outputs.partial == 'true' && 'Verify selected build' || 'Verify build' }}
-    needs: [plan, xlint, build]
+    needs: [plan, xlint, build, collect]
     if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-latest
     env:
@@ -148,6 +176,20 @@ jobs:
       HAS_PACKAGES: ${{ needs.plan.outputs.has_packages }}
       LINT_RESULT: ${{ needs.xlint.result }}
       BUILD_RESULT: ${{ needs.build.result }}
+      HAS_X86_64: ${{ needs.plan.outputs.has_x86_64 }}
+      COLLECT_RESULT: ${{ needs.collect.result }}
     steps:
       - name: Require all applicable jobs to succeed
-        run: bash -eu -c 'test "$PLAN_RESULT" = success; case "$HAS_PACKAGES" in true) test "$LINT_RESULT" = success; test "$BUILD_RESULT" = success ;; false) test "$LINT_RESULT" = skipped; test "$BUILD_RESULT" = skipped ;; *) exit 1 ;; esac'
+        run: |
+          set -eu
+          test "$PLAN_RESULT" = success
+          case "$HAS_PACKAGES" in
+            true) test "$LINT_RESULT" = success; test "$BUILD_RESULT" = success ;;
+            false) test "$LINT_RESULT" = skipped; test "$BUILD_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
+          case "$HAS_X86_64" in
+            true) test "$COLLECT_RESULT" = success ;;
+            false) test "$COLLECT_RESULT" = skipped ;;
+            *) exit 1 ;;
+          esac
