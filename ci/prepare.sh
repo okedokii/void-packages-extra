@@ -37,6 +37,9 @@ for entry in "$source_overlay"/*; do
     chown -hR builder:builder "srcpkgs/$name"
 done
 
+# Register overlay SONAME mappings before building any dependent package.
+bash "$overlay/ci/merge-shlibs.sh" common/shlibs "$source_overlay"
+
 # Upstream changed_templates.sh needs a full void-packages Git history.
 # Feed the equivalent package list from the overlay's own Git history.
 printf '%s\n' "$PACKAGES" | jq -er '.[]' > /tmp/templates
