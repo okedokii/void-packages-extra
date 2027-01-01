@@ -11,9 +11,9 @@ import sys
 import tempfile
 import zipfile
 
+from build_matrix import ARCHES, COLLECT_JOB, full_job_names, package_groups
+
 ARCH = "x86_64"
-ARCHES = ("x86_64", "i686", "aarch64", "armv7l", "x86_64-musl",
-          "armv6l-musl", "aarch64-musl")
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+_.-]*")
@@ -95,30 +95,116 @@ def validate_overlay(sources, root=Path("srcpkgs")):
                     "Manifest package is not owned by its overlay source: " + filename)
 
 
+def build_identity(env):
+    require(env["ARCH"] == ARCH and SHA.fullmatch(env["GITHUB_SHA"]) and
+            SHA.fullmatch(env["UPSTREAM_REVISION"]), "Invalid build identity")
+    return {
+        "schema": 1, "architecture": ARCH, "repository": env["GITHUB_REPOSITORY"],
+        "commit": env["GITHUB_SHA"], "event": env["GITHUB_EVENT_NAME"],
+        "run_id": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"]),
+        "upstream": env["UPSTREAM_REVISION"],
+    }
+
+
+def check_package(directory, name, checksum):
+    file = directory / name
+    require(file.is_file() and not file.is_symlink() and
+            0 < file.stat().st_size < MAX_ASSET and
+            digest(file) == checksum, "Missing or changed " + name)
+    return file
+
+
 def write_manifest(directory, env):
     sources = manifest_records(directory / "publication.tsv",
                                json.loads(env["PACKAGES"]))
     validate_overlay(sources)
     for record in sources.values():
         for name, checksum in record["packages"].items():
-            file = directory / name
-            require(file.is_file() and not file.is_symlink() and
-                    0 < file.stat().st_size < MAX_ASSET and
-                    digest(file) == checksum, "Missing or changed " + name)
-    require(env["ARCH"] == ARCH and SHA.fullmatch(env["GITHUB_SHA"]) and
-            SHA.fullmatch(env["UPSTREAM_REVISION"]), "Invalid build identity")
-    result = {
-        "schema": 1, "architecture": ARCH, "repository": env["GITHUB_REPOSITORY"],
-        "commit": env["GITHUB_SHA"], "event": env["GITHUB_EVENT_NAME"],
-        "run_id": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"]),
-        "upstream": env["UPSTREAM_REVISION"], "sources": sources,
-    }
+            check_package(directory, name, checksum)
+    result = {**build_identity(env), "sources": sources}
     (directory / "publication.json").write_text(json.dumps(result, sort_keys=True) + "\n")
     (directory / "publication.tsv").unlink()
 
 
+def assemble(groups, output, env, root=Path("srcpkgs")):
+    """Combine exactly the publication candidates of the planned x86_64 groups."""
+    planned = strict_json(env["PACKAGES"])
+    require(isinstance(planned, list) and planned and
+            all(isinstance(name, str) and SOURCE.fullmatch(name) for name in planned)
+            and len(planned) == len(set(planned)), "Invalid build plan")
+    expected = {f"packages-x86_64-group-{index}": set(packages)
+                for index, packages in enumerate(package_groups(ARCH, planned), 1)}
+    require({path.name for path in groups.iterdir()} == set(expected),
+            "Missing or unexpected x86_64 groups")
+    identity = build_identity(env)
+    run = {"id": identity["run_id"], "event": identity["event"]}
+    sources, files = {}, {}
+    for group, packages in expected.items():
+        directory = groups / group
+        require(directory.is_dir() and not directory.is_symlink(), "Invalid group")
+        path = directory / "publication.json"
+        require(path.is_file() and not path.is_symlink() and
+                0 < path.stat().st_size <= MAX_MANIFEST, "Invalid group manifest")
+        manifest = strict_json(path.read_bytes())
+        attempt = manifest["attempt"]
+        # Successful jobs may be reused when only failed jobs are rerun.
+        require(type(attempt) is int and 1 <= attempt <= identity["attempt"],
+                "Invalid group attempt")
+        candidates = validate_manifest(manifest, identity["repository"],
+                                       identity["commit"], run, attempt)
+        require(manifest["upstream"] == identity["upstream"],
+                "Group used a different upstream revision")
+        require(set(manifest["sources"]) == packages and
+                not set(sources).intersection(packages), "Invalid group coverage")
+        require(not set(files).intersection(candidates), "Duplicate package file")
+        sources.update(manifest["sources"])
+        for name, checksum in candidates.items():
+            files[name] = (check_package(directory, name, checksum), checksum)
+    require(set(sources) == set(planned), "Incomplete build plan")
+    validate_overlay(sources, root)
+    output.mkdir()
+    for name, (source, checksum) in files.items():
+        shutil.copyfile(source, output / name)
+        check_package(output, name, checksum)
+    if files:
+        (output / "SHA256SUMS").write_text("".join(
+            f"{files[name][1]}  {name}\n" for name in sorted(files)))
+    result = {**identity, "sources": sources}
+    (output / "publication.json").write_text(json.dumps(result, sort_keys=True) + "\n")
+
+
 def api(path):
     return strict_json(subprocess.check_output(["gh", "api", path]))
+
+
+def list_api(path, key):
+    """Read the whole GitHub listing, including matrices larger than one page."""
+    items, total, page = [], None, 1
+    while total is None or len(items) < total:
+        response = api(f"{path}?per_page=100&page={page}")
+        if total is None:
+            total = response["total_count"]
+        require(response["total_count"] == total and
+                isinstance(response[key], list), "Listing changed during read")
+        batch = response[key]
+        require(bool(batch) or total == 0, "Incomplete listing")
+        items.extend(batch)
+        require(len(items) <= total, "Unexpected listing length")
+        page += 1
+    require(len({item["id"] for item in items}) == total, "Duplicate listing items")
+    return items
+
+
+def planned_source_count(jobs):
+    if not any(j["name"] == COLLECT_JOB for j in jobs):
+        return None  # Legacy, pre-group workflow; exact old job set checked below.
+    return sum(bool(re.fullmatch(r"Build packages \(x86_64, group [1-9][0-9]*\)",
+                                 j["name"])) for j in jobs)
+
+
+def validate_source_count(sources, count):
+    require(count is None or len(sources) == count,
+            "Manifest does not cover the successful source groups")
 
 
 def validate_run(run, jobs, workflow, repository, commit, run_id):
@@ -130,7 +216,13 @@ def validate_run(run, jobs, workflow, repository, commit, run_id):
             run["status"] == "completed" and run["conclusion"] == "success",
             "Not a successful trusted main build")
     names = {"Select packages", "Lint templates", "Verify build"}
-    names.update("Build packages (" + arch + ")" for arch in ARCHES)
+    count = planned_source_count(jobs)
+    if count is None:
+        names.update("Build packages (" + arch + ")" for arch in ARCHES)
+    else:
+        require(count > 0, "Empty x86_64 matrix")
+        names.add(COLLECT_JOB)
+        names.update(full_job_names(count))
     require(len(jobs) == len(names) and {j["name"] for j in jobs} == names and
             all(j["status"] == "completed" and j["conclusion"] == "success"
                 for j in jobs), "Not a successful full build matrix")
@@ -207,13 +299,10 @@ def prepare(run_id, output):
     run = api(f"{prefix}/runs/{run_id}")
     workflow = api(f"{prefix}/workflows/build.yml")
     attempt = run["run_attempt"]
-    jobs = api(f"{prefix}/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
-    require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete job listing")
-    validate_run(run, jobs["jobs"], workflow, repository, commit, run_id)
-    artifacts = api(f"{prefix}/runs/{run_id}/artifacts?per_page=100")
-    require(artifacts["total_count"] == len(artifacts["artifacts"]),
-            "Incomplete artifact listing")
-    matches = [a for a in artifacts["artifacts"] if a["name"] == "packages-x86_64"]
+    jobs = list_api(f"{prefix}/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
+    validate_run(run, jobs, workflow, repository, commit, run_id)
+    artifacts = list_api(f"{prefix}/runs/{run_id}/artifacts", "artifacts")
+    matches = [a for a in artifacts if a["name"] == "packages-x86_64"]
     require(len(matches) == 1 and not matches[0]["expired"], "Missing current artifact")
     asset = matches[0]
     expected = asset.get("digest", "")
@@ -226,6 +315,7 @@ def prepare(run_id, output):
                            stdout=stream, check=True)
         require(digest(archive) == expected[7:], "Artifact archive digest mismatch")
         manifest = extract_artifact(archive, output, repository, commit, run, attempt)
+    validate_source_count(manifest["sources"], planned_source_count(jobs))
     validate_overlay(manifest["sources"])
     assert_main(repository, commit)
     print(json.dumps({"commit": commit, "run": run_id, "attempt": attempt,
@@ -235,10 +325,12 @@ def prepare(run_id, output):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "manifest":
         write_manifest(Path(sys.argv[2]), os.environ)
+    elif len(sys.argv) == 4 and sys.argv[1] == "assemble":
+        assemble(Path(sys.argv[2]), Path(sys.argv[3]), os.environ)
     elif len(sys.argv) == 4 and sys.argv[1] == "prepare":
         prepare(int(sys.argv[2]), Path(sys.argv[3]))
     else:
-        raise ValueError("Use manifest DIRECTORY or prepare RUN_ID DIRECTORY")
+        raise ValueError("Use manifest DIRECTORY, assemble GROUPS DIRECTORY or prepare RUN_ID DIRECTORY")
 
 
 if __name__ == "__main__":

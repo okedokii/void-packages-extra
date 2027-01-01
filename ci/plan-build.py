@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+from build_matrix import package_groups
+
 CONFIGS = [
     dict(arch="x86_64", host="x86_64", libc="glibc", platform="linux/amd64", test=1),
     dict(arch="i686", host="i686", libc="glibc", platform="linux/386", test=1),
@@ -59,10 +61,18 @@ def select(event, payload, packages_for_base):
     partial = arch_value != "all" or package_value != "all"
     names = parse_list(arch_value, [c["arch"] for c in CONFIGS], "architecture")
     packages = parse_list(package_value, packages_for_base(base), "package")
+    matrix = [
+        {**config, "group": index, "packages": group}
+        for config in CONFIGS if config["arch"] in names
+        for index, group in enumerate(package_groups(config["arch"], packages), 1)
+    ]
+    if len(matrix) > 256:
+        raise ValueError("Build plan exceeds the GitHub Actions matrix limit")
     return {
         "packages": packages,
         "has_packages": bool(packages),
-        "matrix": {"config": [c for c in CONFIGS if c["arch"] in names]},
+        "matrix": {"config": matrix},
+        "has_x86_64": bool(packages) and "x86_64" in names,
         "partial": partial,
     }
 

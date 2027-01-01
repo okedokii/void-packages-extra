@@ -120,22 +120,19 @@ def trusted_build(repo, head, run_id):
     equivalent(commit, head)
     workflow = api(f"{prefix}/workflows/build.yml")
     attempt = build["run_attempt"]
-    jobs = api(f"{prefix}/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
-    require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete job listing")
-    validate_publication_run(build, jobs["jobs"], workflow, repo, commit, run_id)
-    return build
+    jobs = gate.list_api(f"{prefix}/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
+    validate_publication_run(build, jobs, workflow, repo, commit, run_id)
+    return build, gate.planned_source_count(jobs)
 
 
 def prepare(run_id, output):
     """Reuse the original trusted-run, manifest, ZIP and ownership validators."""
     repo, head = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
-    build = trusted_build(repo, head, run_id)
+    build, count = trusted_build(repo, head, run_id)
     commit, attempt = build["head_sha"], build["run_attempt"]
     prefix = f"repos/{repo}/actions"
-    artifacts = api(f"{prefix}/runs/{run_id}/artifacts?per_page=100")
-    require(artifacts["total_count"] == len(artifacts["artifacts"]),
-            "Incomplete artifact listing")
-    matches = [a for a in artifacts["artifacts"] if a["name"] == "packages-x86_64"]
+    artifacts = gate.list_api(f"{prefix}/runs/{run_id}/artifacts", "artifacts")
+    matches = [a for a in artifacts if a["name"] == "packages-x86_64"]
     require(len(matches) == 1 and not matches[0]["expired"], "Missing current artifact")
     asset = matches[0]
     with tempfile.TemporaryDirectory() as tmp:
@@ -145,6 +142,7 @@ def prepare(run_id, output):
         require(asset.get("digest") == "sha256:" + digest(archive),
                 "Artifact archive digest mismatch")
         manifest = gate.extract_artifact(archive, output, repo, commit, build, attempt)
+    gate.validate_source_count(manifest["sources"], count)
     gate.validate_overlay(manifest["sources"])
     owner = owner_lookup()
     require(all(owner(name) == source for source, record in manifest["sources"].items()
@@ -315,9 +313,10 @@ def stage(repo, head, directory, input_dir, fingerprint):
     incoming = read_json(input_dir / "publication.json")
     equivalent(incoming["commit"], head)
     gate.validate_overlay(incoming["sources"])
-    build = trusted_build(repo, head, incoming["run_id"])
+    build, count = trusted_build(repo, head, incoming["run_id"])
     incoming_files = gate.validate_manifest(incoming, repo, build["head_sha"],
                                             build, build["run_attempt"])
+    gate.validate_source_count(incoming["sources"], count)
     require(set(p.name for p in input_dir.iterdir()) ==
             set(incoming_files) | {"publication.json"}, "Unexpected input files")
     for name, checksum in incoming_files.items():
